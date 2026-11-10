@@ -23,6 +23,7 @@ export default function DashboardPage() {
     completedTodayCount,
     syncStatus,
     toggleSessionCompletion,
+    toggleSessionStarted,
     addSession,
     addDsaProblem,
   } = useSkillTrackStore();
@@ -82,6 +83,7 @@ export default function DashboardPage() {
         sessions={todaySessions}
         sessionLogs={sessionLogs}
         onToggleComplete={toggleSessionCompletion}
+        onToggleStarted={toggleSessionStarted}
         onAddSession={addSession}
       />
 

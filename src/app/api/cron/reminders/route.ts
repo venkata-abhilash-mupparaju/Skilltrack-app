@@ -237,24 +237,66 @@ async function handleCronJob(req: NextRequest) {
           const beforeOffset = settings.reminder_before_minutes || 10;
           const minutesUntilStart = startMinutes - local.totalMinutes;
 
+          // Check if session has already been started or completed
+          let isStartedOrCompleted = false;
+          if (supabase) {
+            const { data: log } = await supabase
+              .from('session_logs')
+              .select('id, status')
+              .eq('user_id', settings.user_id)
+              .eq('session_id', session.id)
+              .eq('date', local.dateStr)
+              .single();
+            if (log && (log.status === 'in_progress' || log.status === 'completed')) {
+              isStartedOrCompleted = true;
+            }
+          }
+
+          if (!isStartedOrCompleted && userSyncCache.has(userId)) {
+            const cachedLogs = userSyncCache.get(userId)?.sessionLogs || [];
+            const log = cachedLogs.find(
+              (l: any) => l.session_id === session.id && l.date === local.dateStr
+            );
+            if (log && (log.status === 'in_progress' || log.status === 'completed')) {
+              isStartedOrCompleted = true;
+            }
+          }
+
           let reminderType: string | null = null;
           let title = '';
           let body = '';
           let idempotencyKey = '';
 
-          // 1. Advance Reminder (Prior to Session): session starts soon and hasn't started yet
+          // 1. Advance Reminder (Prior to Session)
           if (minutesUntilStart > 0 && minutesUntilStart <= beforeOffset) {
-            reminderType = 'before_session';
-            title = `🎯 ${session.title} Starts Soon`;
-            body = `Your ${session.title} session starts in ${minutesUntilStart === beforeOffset ? beforeOffset : minutesUntilStart} minutes. Get ready!`;
-            idempotencyKey = `${session.id}_${local.dateStr}_before_${beforeOffset}`;
+            if (!isStartedOrCompleted) {
+              reminderType = 'before_session';
+              title = `🎯 ${session.title} Starts Soon`;
+              body = `Your ${session.title} session starts in ${
+                minutesUntilStart === beforeOffset ? beforeOffset : minutesUntilStart
+              } minutes. Get ready!`;
+              idempotencyKey = `${session.id}_${local.dateStr}_before_${beforeOffset}`;
+            }
           }
-          // 2. At start reminder: within the first 15 minutes of session start
-          else if (settings.reminder_at_start && local.totalMinutes >= startMinutes && local.totalMinutes < startMinutes + 15) {
-            reminderType = 'session_start';
-            title = `⚡ Study Time: ${session.title}`;
-            body = `It's time for ${session.title}! Solve your daily problems now.`;
-            idempotencyKey = `${session.id}_${local.dateStr}_start`;
+          // 2. Recurring 5-Minute Reminder Until Started (from start_time until end_time)
+          else if (
+            local.totalMinutes >= startMinutes &&
+            local.totalMinutes <= endMinutes &&
+            !isStartedOrCompleted
+          ) {
+            const minutesPast = local.totalMinutes - startMinutes;
+            const fiveMinBlock = Math.floor(minutesPast / 5) * 5;
+            reminderType = 'recurring_start_reminder';
+
+            if (fiveMinBlock === 0) {
+              title = `⚡ Study Time: ${session.title}`;
+              body = `It's time for ${session.title}! Tap Start to begin your session.`;
+            } else {
+              title = `⏰ Start Reminder: ${session.title}`;
+              body = `${session.title} was scheduled for ${session.start_time} (${fiveMinBlock}m ago) and has not started yet. Tap Start to begin!`;
+            }
+
+            idempotencyKey = `${session.id}_${local.dateStr}_5min_${fiveMinBlock}`;
           }
           // 3. Missed session reminder: after session ends + threshold
           else if (
@@ -376,18 +418,18 @@ async function handleCronJob(req: NextRequest) {
             }
           }
 
-          // If simulation was explicitly requested and no reminder was due this minute, simulate the first session's advance alert
+          // If simulation was explicitly requested and no reminder was due this minute, simulate the 5-min start reminder
           if (isSimulation && summary.remindersSent === 0 && sessions.length > 0 && subscriptions.length > 0) {
             const simSession = sessions[0];
-            const simTitle = `🎯 ${simSession.title} Starts Soon`;
-            const simBody = `Your ${simSession.title} session starts in ${settings.reminder_before_minutes || 10} minutes. Get ready!`;
+            const simTitle = `⏰ Start Reminder: ${simSession.title}`;
+            const simBody = `[Simulation: 5-min alert] ${simSession.title} was scheduled for ${simSession.start_time} and has not started yet. Tap Start to begin!`;
             const simPayload = JSON.stringify({
               title: simTitle,
               body: simBody,
               icon: '/icons/icon-192x192.png',
               badge: '/icons/badge-72x72.png',
               url: '/schedule',
-              type: 'before_session',
+              type: 'recurring_start_reminder',
               scheduleId: simSession.id,
               tag: `sim-${simSession.id}-${Date.now()}`,
             });

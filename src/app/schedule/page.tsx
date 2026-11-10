@@ -24,11 +24,14 @@ export default function SchedulePage() {
     profile,
     dynamicStreak,
     sessions,
+    sessionLogs,
     settings,
     syncStatus,
     addSession,
     deleteSession,
     updateSession,
+    toggleSessionStarted,
+    toggleSessionCompletion,
   } = useSkillTrackStore();
 
   const [selectedDay, setSelectedDay] = useState<number>(new Date().getDay());
@@ -152,45 +155,108 @@ export default function SchedulePage() {
             </button>
           </div>
         ) : (
-          filteredSessions.map((session) => (
-            <div
-              key={session.id}
-              className="bg-surface-900 border border-surface-800 hover:border-surface-700 rounded-2xl p-4 sm:p-5 shadow-lg flex items-center justify-between gap-4 transition-all"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                  <h3 className="font-bold text-white text-base truncate">{session.title}</h3>
-                  <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-primary-500/15 border border-primary-500/30 text-primary-300">
-                    {session.category}
-                  </span>
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-surface-800 text-surface-200 border border-surface-700 flex items-center gap-1">
-                    <Bell className="w-3 h-3 text-primary-400" />
-                    <span>Alert: {settings.reminder_before_minutes}m before</span>
-                  </span>
-                </div>
+          filteredSessions.map((session) => {
+            const todayStr = new Date().toISOString().split('T')[0];
+            const log = sessionLogs.find((l) => l.session_id === session.id && l.date === todayStr);
+            const isCompleted = log?.status === 'completed';
+            const isStarted = log?.status === 'in_progress';
+            const isTodayTab = selectedDay === new Date().getDay();
 
-                <div className="flex items-center gap-3 text-xs text-surface-200">
-                  <span className="flex items-center gap-1 font-mono">
-                    <Clock className="w-3.5 h-3.5 text-primary-400" />
-                    <span>
-                      {session.start_time} - {session.end_time}
+            return (
+              <div
+                key={session.id}
+                className={`bg-surface-900 border rounded-2xl p-4 sm:p-5 shadow-lg flex items-center justify-between gap-4 transition-all ${
+                  isCompleted
+                    ? 'border-emerald-500/30 bg-emerald-950/15'
+                    : isStarted
+                    ? 'border-amber-500/40 bg-amber-950/15'
+                    : 'border-surface-800 hover:border-surface-700'
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                    <h3
+                      className={`font-bold text-base truncate ${
+                        isCompleted ? 'line-through text-surface-200' : 'text-white'
+                      }`}
+                    >
+                      {session.title}
+                    </h3>
+                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-primary-500/15 border border-primary-500/30 text-primary-300">
+                      {session.category}
                     </span>
-                  </span>
+                    {isTodayTab && (
+                      isCompleted ? (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          ✓ Completed
+                        </span>
+                      ) : isStarted ? (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1 animate-pulse">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                          Started (In Progress)
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-surface-700/60 text-surface-200 border border-surface-600">
+                          Scheduled
+                        </span>
+                      )
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-3 text-xs text-surface-200">
+                    <span className="flex items-center gap-1 font-mono">
+                      <Clock className="w-3.5 h-3.5 text-primary-400" />
+                      <span>
+                        {session.start_time} - {session.end_time}
+                      </span>
+                    </span>
+
+                    {isTodayTab && (
+                      isCompleted ? (
+                        <span className="text-[11px] text-emerald-400 font-medium">Done for today</span>
+                      ) : isStarted ? (
+                        <span className="text-[11px] text-amber-300 font-medium">⚡ In progress • 5-min alerts paused</span>
+                      ) : (
+                        <span className="text-[11px] text-surface-200/60">⏰ 5-min alerts until started</span>
+                      )
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {isTodayTab && !isCompleted && (
+                    <button
+                      type="button"
+                      onClick={() => toggleSessionStarted(session.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 ${
+                        isStarted
+                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30'
+                          : 'bg-primary-600 hover:bg-primary-500 active:scale-95 text-white shadow-md shadow-primary-600/30'
+                      }`}
+                      title={isStarted ? 'Session started. Tap to unstart.' : 'Tap to start session (stops recurring 5-min alerts)'}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isStarted}
+                        readOnly
+                        className="w-3.5 h-3.5 rounded accent-amber-500 pointer-events-none"
+                      />
+                      <span>{isStarted ? 'Started' : 'Start'}</span>
+                    </button>
+                  )}
+
+                  <button
+                    onClick={() => deleteSession(session.id)}
+                    className="p-2 rounded-xl bg-surface-800 hover:bg-rose-500/20 text-surface-200 hover:text-rose-400 transition-colors"
+                    title="Delete session"
+                    aria-label="Delete session"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => deleteSession(session.id)}
-                  className="p-2 rounded-xl bg-surface-800 hover:bg-rose-500/20 text-surface-200 hover:text-rose-400 transition-colors"
-                  title="Delete session"
-                  aria-label="Delete session"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 

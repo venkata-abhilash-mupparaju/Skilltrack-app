@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Clock, Plus, Tag, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Check, Clock, Plus, Tag, Sparkles, CheckCircle2, Play, Flame } from 'lucide-react';
 import { StudySession, SessionLog } from '@/types';
 import confetti from 'canvas-confetti';
 
@@ -9,6 +9,7 @@ interface TodayScheduleCardProps {
   sessions: StudySession[];
   sessionLogs: SessionLog[];
   onToggleComplete: (sessionId: string) => void;
+  onToggleStarted?: (sessionId: string) => void;
   onAddSession?: (session: Omit<StudySession, 'id' | 'user_id'>) => void;
 }
 
@@ -25,6 +26,7 @@ export function TodayScheduleCard({
   sessions,
   sessionLogs,
   onToggleComplete,
+  onToggleStarted,
   onAddSession,
 }: TodayScheduleCardProps) {
   const [showAddModal, setShowAddModal] = useState(false);
@@ -107,6 +109,7 @@ export function TodayScheduleCard({
               (l) => l.session_id === session.id && l.date === todayStr
             );
             const isCompleted = log?.status === 'completed';
+            const isStarted = log?.status === 'in_progress';
             const catStyle = CATEGORY_COLORS[session.category] || CATEGORY_COLORS.Other;
 
             return (
@@ -115,11 +118,13 @@ export function TodayScheduleCard({
                 className={`flex items-center justify-between p-3.5 rounded-xl border transition-all ${
                   isCompleted
                     ? 'bg-emerald-950/20 border-emerald-500/30'
+                    : isStarted
+                    ? 'bg-amber-950/20 border-amber-500/40 shadow-sm'
                     : 'bg-surface-800/60 hover:bg-surface-800 border-surface-700/60'
                 }`}
               >
                 <div className="flex items-start gap-3 min-w-0 flex-1">
-                  {/* One-Tap Checkmark Button */}
+                  {/* One-Tap Completion Button */}
                   <button
                     onClick={() => handleCheck(session.id, isCompleted)}
                     className={`min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl flex items-center justify-center transition-all shrink-0 ${
@@ -146,25 +151,69 @@ export function TodayScheduleCard({
                       >
                         {session.category}
                       </span>
+                      {isCompleted ? (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          ✓ Completed
+                        </span>
+                      ) : isStarted ? (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1 animate-pulse">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                          Started (In Progress)
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-surface-700/60 text-surface-200 border border-surface-600">
+                          Scheduled
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-3 text-xs text-surface-200/80">
-                      <span className="flex items-center gap-1">
+                      <span className="flex items-center gap-1 font-mono">
                         <Clock className="w-3 h-3 text-primary-400" />
                         <span>
                           {session.start_time} - {session.end_time}
                         </span>
                       </span>
 
-                      {isCompleted && (
+                      {isCompleted ? (
                         <span className="text-[11px] text-emerald-400 font-medium flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3" />
                           <span>Done for today</span>
+                        </span>
+                      ) : isStarted ? (
+                        <span className="text-[11px] text-amber-400/90 font-medium">
+                          ⚡ Started • 5-min reminders paused
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-surface-200/60">
+                          ⏰ 5-min alerts active until started
                         </span>
                       )}
                     </div>
                   </div>
                 </div>
+
+                {/* Session Started Checkbox / Button */}
+                {!isCompleted && onToggleStarted && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleStarted(session.id)}
+                    className={`ml-2 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shrink-0 ${
+                      isStarted
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 shadow-sm'
+                        : 'bg-primary-600 hover:bg-primary-500 active:scale-95 text-white shadow-md shadow-primary-600/30'
+                    }`}
+                    title={isStarted ? 'Session started. Tap to unstart.' : 'Tap to start session (stops recurring 5-min alerts)'}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isStarted}
+                      readOnly
+                      className="w-3.5 h-3.5 rounded accent-amber-500 pointer-events-none"
+                    />
+                    <span>{isStarted ? 'Started' : 'Start'}</span>
+                  </button>
+                )}
               </div>
             );
           })}

@@ -82,6 +82,12 @@ export function SessionAlarmEngine() {
           userSettings = settings;
         }
 
+        let localLogs: any[] = [];
+        try {
+          const rawLogs = localStorage.getItem('skilltrack_logs');
+          if (rawLogs) localLogs = JSON.parse(rawLogs);
+        } catch {}
+
         const tz = userSettings?.timezone || 'Asia/Kolkata';
         const { totalMinutes: nowMinutes, dateStr, dayOfWeek } = getLocalMinutesInTimezone(tz);
         const beforeOffset = userSettings?.reminder_before_minutes || 10;
@@ -99,10 +105,19 @@ export function SessionAlarmEngine() {
 
           for (const session of todaysList) {
             const startMinutes = parseTimeToMinutes(session.start_time);
+            const endMinutes = parseTimeToMinutes(session.end_time);
             const minutesUntilStart = startMinutes - nowMinutes;
 
-            // Advance Reminder: within advance window
-            if (minutesUntilStart > 0 && minutesUntilStart <= beforeOffset) {
+            // Check if this session is already started or completed today
+            const isStartedOrCompleted = localLogs.some(
+              (l) =>
+                l.session_id === session.id &&
+                (l.date === dateStr || (typeof l.date === 'string' && l.date.startsWith(dateStr))) &&
+                (l.status === 'in_progress' || l.status === 'completed')
+            );
+
+            // Advance Reminder: within advance window (suppressed if already started)
+            if (!isStartedOrCompleted && minutesUntilStart > 0 && minutesUntilStart <= beforeOffset) {
               const idempotencyKey = `alarm_${session.id}_${dateStr}_before_${beforeOffset}`;
               if (!localStorage.getItem(idempotencyKey)) {
                 localStorage.setItem(idempotencyKey, '1');
@@ -117,17 +132,30 @@ export function SessionAlarmEngine() {
               }
             }
 
-            // Session Start Reminder
+            // Session Start & 5-minute recurring reminders until started or completed
             if (
               userSettings?.reminder_at_start &&
+              !isStartedOrCompleted &&
               nowMinutes >= startMinutes &&
-              nowMinutes < startMinutes + 15
+              nowMinutes <= endMinutes
             ) {
-              const idempotencyKey = `alarm_${session.id}_${dateStr}_start`;
+              const minutesPast = nowMinutes - startMinutes;
+              const fiveMinBlock = Math.floor(minutesPast / 5) * 5;
+              const idempotencyKey = `alarm_${session.id}_${dateStr}_5min_${fiveMinBlock}`;
+
               if (!localStorage.getItem(idempotencyKey)) {
                 localStorage.setItem(idempotencyKey, '1');
-                reg.showNotification(`⚡ Study Time: ${session.title}`, {
-                  body: `It's time for ${session.title}! Solve your daily problems now.`,
+                const title =
+                  fiveMinBlock === 0
+                    ? `⚡ Study Time: ${session.title}`
+                    : `⏰ Reminder: ${session.title} Not Started Yet`;
+                const body =
+                  fiveMinBlock === 0
+                    ? `It's time for ${session.title}! Open SkillTrack and tap Start.`
+                    : `Your session was scheduled at ${session.start_time} (${fiveMinBlock}m ago). Mark as started or begin studying now!`;
+
+                reg.showNotification(title, {
+                  body,
                   icon: '/icons/icon-192x192.png',
                   badge: '/icons/badge-72x72.png',
                   vibrate: [200, 100, 200, 100, 300],
@@ -157,6 +185,7 @@ export function SessionAlarmEngine() {
               body: JSON.stringify({
                 userId,
                 sessions: allSessions,
+                sessionLogs: localLogs,
                 settings: userSettings,
                 subscription: sub.toJSON(),
                 deviceName: navigator.userAgent.includes('Mobile') ? 'Mobile Device' : 'Desktop Browser',

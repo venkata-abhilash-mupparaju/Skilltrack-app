@@ -71,7 +71,8 @@ export interface StoredLocalAccount {
 export function syncSessionsToServer(
   sessionsList: StudySession[],
   settingsData?: UserNotificationSettings,
-  userId?: string
+  userId?: string,
+  logsList?: SessionLog[]
 ) {
   if (typeof window === 'undefined') return;
   try {
@@ -85,6 +86,16 @@ export function syncSessionsToServer(
     const rawSettings = localStorage.getItem('skilltrack_settings');
     const finalSettings = settingsData || (rawSettings ? JSON.parse(rawSettings) : DEFAULT_SETTINGS);
 
+    let finalLogs = logsList;
+    if (!finalLogs) {
+      try {
+        const rawLogs = localStorage.getItem('skilltrack_logs');
+        finalLogs = rawLogs ? JSON.parse(rawLogs) : [];
+      } catch {
+        finalLogs = [];
+      }
+    }
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.ready.then((reg) => {
         reg.pushManager.getSubscription().then((sub) => {
@@ -94,6 +105,7 @@ export function syncSessionsToServer(
             body: JSON.stringify({
               userId: finalUserId,
               sessions: sessionsList,
+              sessionLogs: finalLogs,
               settings: finalSettings,
               subscription: sub ? sub.toJSON() : null,
               deviceName: navigator.userAgent.includes('Mobile') ? 'Mobile Device' : 'Desktop Browser',
@@ -690,10 +702,73 @@ export function useSkillTrackStore() {
               });
           }
         }
+        syncSessionsToServer(sessions, settings, user?.id, updatedLogs);
         return updatedLogs;
       });
     },
-    [user]
+    [user, sessions, settings]
+  );
+
+  const toggleSessionStarted = useCallback(
+    (sessionId: string, date: string = new Date().toISOString().split('T')[0]) => {
+      const currentUserId = user?.id || generateUUID();
+      setSessionLogs((prev) => {
+        const existing = prev.find((l) => l.session_id === sessionId && l.date === date);
+        let updatedLogs: SessionLog[];
+
+        if (existing) {
+          if (existing.status === 'completed') {
+            return prev;
+          }
+          if (existing.status === 'in_progress') {
+            // Unstart session
+            updatedLogs = prev.filter((l) => l.id !== existing.id);
+            if (supabase && user && isSupabaseClientConfigured) {
+              supabase.from('session_logs').delete().eq('id', existing.id).then();
+            }
+          } else {
+            updatedLogs = prev.map((l) =>
+              l.id === existing.id ? { ...l, status: 'in_progress' as const } : l
+            );
+            if (supabase && user && isSupabaseClientConfigured) {
+              supabase.from('session_logs').update({ status: 'in_progress' }).eq('id', existing.id).then();
+            }
+          }
+        } else {
+          const newLogId = generateUUID();
+          const newLog: SessionLog = {
+            id: newLogId,
+            user_id: currentUserId,
+            session_id: sessionId,
+            date,
+            status: 'in_progress',
+            problems_solved: 0,
+            duration_minutes: 0,
+            completed_at: '',
+          };
+          updatedLogs = [...prev, newLog];
+          if (supabase && user && isSupabaseClientConfigured) {
+            supabase
+              .from('session_logs')
+              .insert({
+                id: newLog.id,
+                user_id: user.id,
+                session_id: sessionId,
+                date: newLog.date,
+                status: newLog.status,
+                problems_solved: 0,
+                duration_minutes: 0,
+                completed_at: null,
+              })
+              .then();
+          }
+        }
+
+        syncSessionsToServer(sessions, settings, user?.id, updatedLogs);
+        return updatedLogs;
+      });
+    },
+    [user, sessions, settings]
   );
 
   const addDsaProblem = useCallback(
@@ -880,6 +955,7 @@ export function useSkillTrackStore() {
     updateSession,
     deleteSession,
     toggleSessionCompletion,
+    toggleSessionStarted,
     addDsaProblem,
     deleteDsaProblem,
     updateSettings,

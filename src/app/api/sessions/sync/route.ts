@@ -9,6 +9,7 @@ export async function POST(req: NextRequest) {
     const {
       userId = 'guest-user',
       sessions = [],
+      sessionLogs = [],
       settings = {
         timezone: 'Asia/Kolkata',
         reminder_before_minutes: 10,
@@ -26,6 +27,7 @@ export async function POST(req: NextRequest) {
     const syncData: SyncedUserData = {
       userId,
       sessions: Array.isArray(sessions) ? sessions : [],
+      sessionLogs: Array.isArray(sessionLogs) ? sessionLogs : [],
       settings,
       subscription,
       lastSyncedAt: new Date().toISOString(),
@@ -85,6 +87,29 @@ export async function POST(req: NextRequest) {
             { onConflict: 'endpoint' }
           )
           .then();
+      }
+
+      // Upsert session logs if provided
+      if (Array.isArray(sessionLogs) && sessionLogs.length > 0) {
+        for (const log of sessionLogs) {
+          if (!log.session_id || !log.date) continue;
+          supabase
+            .from('session_logs')
+            .upsert(
+              {
+                id: log.id,
+                user_id: userId,
+                session_id: log.session_id,
+                date: log.date,
+                status: log.status,
+                problems_solved: log.problems_solved || 0,
+                duration_minutes: log.duration_minutes || 0,
+                completed_at: log.completed_at || null,
+              },
+              { onConflict: 'id' }
+            )
+            .then();
+        }
       }
 
       // Upsert study sessions
