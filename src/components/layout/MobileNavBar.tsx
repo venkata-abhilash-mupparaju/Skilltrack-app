@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Calendar, Code2, Bell, User } from 'lucide-react';
+import { LayoutDashboard, ListTodo, Compass, Code2, TrendingUp, Calendar, Bell, User } from 'lucide-react';
 
 export function MobileNavBar() {
   const pathname = usePathname();
@@ -15,10 +15,16 @@ export function MobileNavBar() {
       active: pathname === '/',
     },
     {
-      label: 'Schedule',
-      href: '/schedule',
-      icon: Calendar,
-      active: pathname.startsWith('/schedule'),
+      label: 'Tasks',
+      href: '/tasks',
+      icon: ListTodo,
+      active: pathname.startsWith('/tasks'),
+    },
+    {
+      label: 'Placement',
+      href: '/placement',
+      icon: Compass,
+      active: pathname.startsWith('/placement'),
     },
     {
       label: 'DSA',
@@ -27,16 +33,10 @@ export function MobileNavBar() {
       active: pathname.startsWith('/dsa'),
     },
     {
-      label: 'Reminders',
-      href: '/settings/notifications',
-      icon: Bell,
-      active: pathname.startsWith('/settings/notifications'),
-    },
-    {
-      label: 'Profile',
-      href: '/profile',
-      icon: User,
-      active: pathname === '/profile',
+      label: 'Review',
+      href: '/routine/review',
+      icon: TrendingUp,
+      active: pathname.startsWith('/routine/review'),
     },
   ];
 

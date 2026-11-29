@@ -10,6 +10,12 @@ import {
   PushSubscriptionItem,
   NotificationLog,
   UserProfile,
+  DailyTask,
+  PlacementProfile,
+  PlacementRoadmap,
+  RoutineSuggestion,
+  TaskStatus,
+  SubTask,
 } from '@/types';
 import { supabase, isSupabaseClientConfigured } from './supabase/client';
 
@@ -65,6 +71,9 @@ export interface StoredLocalAccount {
   sessions: StudySession[];
   dsaProblems: DsaProblem[];
   sessionLogs: SessionLog[];
+  dailyTasks?: DailyTask[];
+  placementProfile?: PlacementProfile | null;
+  placementRoadmap?: PlacementRoadmap | null;
   settings?: UserNotificationSettings;
 }
 
@@ -72,7 +81,10 @@ export function syncSessionsToServer(
   sessionsList: StudySession[],
   settingsData?: UserNotificationSettings,
   userId?: string,
-  logsList?: SessionLog[]
+  logsList?: SessionLog[],
+  tasksList?: DailyTask[],
+  placementProfileData?: PlacementProfile | null,
+  placementRoadmapData?: PlacementRoadmap | null
 ) {
   if (typeof window === 'undefined') return;
   try {
@@ -96,6 +108,36 @@ export function syncSessionsToServer(
       }
     }
 
+    let finalTasks = tasksList;
+    if (!finalTasks) {
+      try {
+        const rawTasks = localStorage.getItem('skilltrack_tasks');
+        finalTasks = rawTasks ? JSON.parse(rawTasks) : [];
+      } catch {
+        finalTasks = [];
+      }
+    }
+
+    let finalPlacementProfile = placementProfileData;
+    if (finalPlacementProfile === undefined) {
+      try {
+        const rawP = localStorage.getItem('skilltrack_placement_profile');
+        finalPlacementProfile = rawP ? JSON.parse(rawP) : null;
+      } catch {
+        finalPlacementProfile = null;
+      }
+    }
+
+    let finalPlacementRoadmap = placementRoadmapData;
+    if (finalPlacementRoadmap === undefined) {
+      try {
+        const rawR = localStorage.getItem('skilltrack_placement_roadmap');
+        finalPlacementRoadmap = rawR ? JSON.parse(rawR) : null;
+      } catch {
+        finalPlacementRoadmap = null;
+      }
+    }
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.ready.then((reg) => {
         reg.pushManager.getSubscription().then((sub) => {
@@ -106,6 +148,9 @@ export function syncSessionsToServer(
               userId: finalUserId,
               sessions: sessionsList,
               sessionLogs: finalLogs,
+              dailyTasks: finalTasks,
+              placementProfile: finalPlacementProfile,
+              placementRoadmap: finalPlacementRoadmap,
               settings: finalSettings,
               subscription: sub ? sub.toJSON() : null,
               deviceName: navigator.userAgent.includes('Mobile') ? 'Mobile Device' : 'Desktop Browser',
@@ -128,6 +173,10 @@ export function useSkillTrackStore() {
   const [sessions, setSessions] = useState<StudySession[]>([]);
   const [dsaProblems, setDsaProblems] = useState<DsaProblem[]>([]);
   const [sessionLogs, setSessionLogs] = useState<SessionLog[]>([]);
+  const [dailyTasks, setDailyTasks] = useState<DailyTask[]>([]);
+  const [placementProfile, setPlacementProfile] = useState<PlacementProfile | null>(null);
+  const [placementRoadmap, setPlacementRoadmap] = useState<PlacementRoadmap | null>(null);
+  const [routineSuggestions, setRoutineSuggestionsState] = useState<RoutineSuggestion[]>([]);
 
   const [settings, setSettings] = useState<UserNotificationSettings>(DEFAULT_SETTINGS);
   const [devices, setDevices] = useState<PushSubscriptionItem[]>([]);
@@ -144,11 +193,19 @@ export function useSkillTrackStore() {
       const storedSessions = localStorage.getItem('skilltrack_sessions');
       const storedProblems = localStorage.getItem('skilltrack_dsa');
       const storedLogs = localStorage.getItem('skilltrack_logs');
+      const storedTasks = localStorage.getItem('skilltrack_tasks');
+      const storedPlacementProfile = localStorage.getItem('skilltrack_placement_profile');
+      const storedPlacementRoadmap = localStorage.getItem('skilltrack_placement_roadmap');
+      const storedSuggestions = localStorage.getItem('skilltrack_routine_suggestions');
       const storedSettings = localStorage.getItem('skilltrack_settings');
 
       if (storedSessions) setSessions(JSON.parse(storedSessions));
       if (storedProblems) setDsaProblems(JSON.parse(storedProblems));
       if (storedLogs) setSessionLogs(JSON.parse(storedLogs));
+      if (storedTasks) setDailyTasks(JSON.parse(storedTasks));
+      if (storedPlacementProfile) setPlacementProfile(JSON.parse(storedPlacementProfile));
+      if (storedPlacementRoadmap) setPlacementRoadmap(JSON.parse(storedPlacementRoadmap));
+      if (storedSuggestions) setRoutineSuggestionsState(JSON.parse(storedSuggestions));
       if (storedSettings) setSettings(JSON.parse(storedSettings));
 
       if (storedUser) {
@@ -167,6 +224,7 @@ export function useSkillTrackStore() {
       setProfile(null);
       setSessions([]);
       setDsaProblems([]);
+      setDailyTasks([]);
     }
 
     setIsLoaded(true);
@@ -193,16 +251,19 @@ export function useSkillTrackStore() {
               }
             });
 
-          // Load only this user's study sessions & DSA problems
+          // Load user's data from cloud
           setSyncStatus('syncing');
           Promise.all([
             client.from('study_sessions').select('*').eq('user_id', session.user.id),
             client.from('dsa_problems').select('*').eq('user_id', session.user.id),
             client.from('session_logs').select('*').eq('user_id', session.user.id),
-            client.from('user_notification_settings').select('*').eq('user_id', session.user.id).single(),
+            client.from('daily_tasks').select('*').eq('user_id', session.user.id),
+            client.from('placement_profiles').select('*').eq('user_id', session.user.id).maybeSingle(),
+            client.from('placement_roadmaps').select('*').eq('user_id', session.user.id).maybeSingle(),
+            client.from('user_notification_settings').select('*').eq('user_id', session.user.id).maybeSingle(),
             client.from('push_subscriptions').select('*').eq('user_id', session.user.id),
           ])
-            .then(([sessRes, dsaRes, logsRes, settRes, devRes]) => {
+            .then(([sessRes, dsaRes, logsRes, tasksRes, profPlaceRes, roadmapRes, settRes, devRes]) => {
               if (sessRes.data && sessRes.data.length > 0) {
                 setSessions(sessRes.data);
               } else {
@@ -246,6 +307,15 @@ export function useSkillTrackStore() {
               if (logsRes.data && logsRes.data.length > 0) {
                 setSessionLogs(logsRes.data);
               }
+              if (tasksRes.data && tasksRes.data.length > 0) {
+                setDailyTasks(tasksRes.data);
+              }
+              if (profPlaceRes.data) {
+                setPlacementProfile(profPlaceRes.data);
+              }
+              if (roadmapRes.data) {
+                setPlacementRoadmap(roadmapRes.data);
+              }
               if (settRes.data) setSettings(settRes.data);
               if (devRes.data) setDevices(devRes.data);
               setSyncStatus('synced');
@@ -263,6 +333,14 @@ export function useSkillTrackStore() {
       localStorage.setItem('skilltrack_sessions', JSON.stringify(sessions));
       localStorage.setItem('skilltrack_dsa', JSON.stringify(dsaProblems));
       localStorage.setItem('skilltrack_logs', JSON.stringify(sessionLogs));
+      localStorage.setItem('skilltrack_tasks', JSON.stringify(dailyTasks));
+      if (placementProfile) {
+        localStorage.setItem('skilltrack_placement_profile', JSON.stringify(placementProfile));
+      }
+      if (placementRoadmap) {
+        localStorage.setItem('skilltrack_placement_roadmap', JSON.stringify(placementRoadmap));
+      }
+      localStorage.setItem('skilltrack_routine_suggestions', JSON.stringify(routineSuggestions));
       localStorage.setItem('skilltrack_settings', JSON.stringify(settings));
       if (profile) {
         localStorage.setItem('skilltrack_profile', JSON.stringify(profile));
@@ -278,6 +356,9 @@ export function useSkillTrackStore() {
           accounts[normalized].sessions = sessions;
           accounts[normalized].dsaProblems = dsaProblems;
           accounts[normalized].sessionLogs = sessionLogs;
+          accounts[normalized].dailyTasks = dailyTasks;
+          accounts[normalized].placementProfile = placementProfile;
+          accounts[normalized].placementRoadmap = placementRoadmap;
           accounts[normalized].settings = settings;
           localStorage.setItem('skilltrack_accounts', JSON.stringify(accounts));
         }
@@ -285,7 +366,7 @@ export function useSkillTrackStore() {
     } catch (e) {
       console.warn('Failed to save to local storage:', e);
     }
-  }, [sessions, dsaProblems, sessionLogs, settings, profile, user, isLoaded]);
+  }, [sessions, dsaProblems, sessionLogs, dailyTasks, placementProfile, placementRoadmap, routineSuggestions, settings, profile, user, isLoaded]);
 
   // Account Creation: Strict validation and database/registry updates
   const signUpWithEmail = useCallback(
@@ -367,6 +448,9 @@ export function useSkillTrackStore() {
           sessions: [],
           dsaProblems: [],
           sessionLogs: [],
+          dailyTasks: [],
+          placementProfile: null,
+          placementRoadmap: null,
           settings: DEFAULT_SETTINGS,
         };
 
@@ -378,12 +462,20 @@ export function useSkillTrackStore() {
       setSessions([]);
       setDsaProblems([]);
       setSessionLogs([]);
+      setDailyTasks([]);
+      setPlacementProfile(null);
+      setPlacementRoadmap(null);
+      setRoutineSuggestionsState([]);
 
       localStorage.setItem('skilltrack_user', JSON.stringify(authedUser));
       localStorage.setItem('skilltrack_profile', JSON.stringify(newProfile));
       localStorage.removeItem('skilltrack_sessions');
       localStorage.removeItem('skilltrack_dsa');
       localStorage.removeItem('skilltrack_logs');
+      localStorage.removeItem('skilltrack_tasks');
+      localStorage.removeItem('skilltrack_placement_profile');
+      localStorage.removeItem('skilltrack_placement_roadmap');
+      localStorage.removeItem('skilltrack_routine_suggestions');
 
       return { user: authedUser, profile: newProfile };
     },
@@ -435,7 +527,7 @@ export function useSkillTrackStore() {
         isGuest: false,
       };
 
-      // Load user's actual sessions & problems
+      // Load user's actual sessions, tasks & problems
       const { data: userSessions } = await supabase
         .from('study_sessions')
         .select('*')
@@ -448,6 +540,20 @@ export function useSkillTrackStore() {
         .from('session_logs')
         .select('*')
         .eq('user_id', data.user.id);
+      const { data: userTasks } = await supabase
+        .from('daily_tasks')
+        .select('*')
+        .eq('user_id', data.user.id);
+      const { data: userPlacementProfile } = await supabase
+        .from('placement_profiles')
+        .select('*')
+        .eq('user_id', data.user.id)
+        .maybeSingle();
+      const { data: userPlacementRoadmap } = await supabase
+        .from('placement_roadmaps')
+        .select('*')
+        .eq('user_id', data.user.id)
+        .maybeSingle();
 
       if (userSessions && userSessions.length > 0) {
         setSessions(userSessions);
@@ -486,6 +592,9 @@ export function useSkillTrackStore() {
       }
       setDsaProblems(userProblems || []);
       setSessionLogs(userLogs || []);
+      setDailyTasks(userTasks || []);
+      if (userPlacementProfile) setPlacementProfile(userPlacementProfile);
+      if (userPlacementRoadmap) setPlacementRoadmap(userPlacementRoadmap);
     } else {
       // Local authentication verification against registered accounts
       const rawAccounts = localStorage.getItem('skilltrack_accounts');
@@ -515,6 +624,9 @@ export function useSkillTrackStore() {
       setSessions(storedAccount.sessions || []);
       setDsaProblems(storedAccount.dsaProblems || []);
       setSessionLogs(storedAccount.sessionLogs || []);
+      setDailyTasks(storedAccount.dailyTasks || []);
+      setPlacementProfile(storedAccount.placementProfile || null);
+      setPlacementRoadmap(storedAccount.placementRoadmap || null);
       if (storedAccount.settings) setSettings(storedAccount.settings);
     }
 
@@ -536,12 +648,20 @@ export function useSkillTrackStore() {
     setSessions([]);
     setDsaProblems([]);
     setSessionLogs([]);
+    setDailyTasks([]);
+    setPlacementProfile(null);
+    setPlacementRoadmap(null);
+    setRoutineSuggestionsState([]);
 
     localStorage.removeItem('skilltrack_user');
     localStorage.removeItem('skilltrack_profile');
     localStorage.removeItem('skilltrack_sessions');
     localStorage.removeItem('skilltrack_dsa');
     localStorage.removeItem('skilltrack_logs');
+    localStorage.removeItem('skilltrack_tasks');
+    localStorage.removeItem('skilltrack_placement_profile');
+    localStorage.removeItem('skilltrack_placement_roadmap');
+    localStorage.removeItem('skilltrack_routine_suggestions');
   }, []);
 
   // Update Profile: Modifies database for this authenticated user
@@ -872,6 +992,435 @@ export function useSkillTrackStore() {
     [user]
   );
 
+  // Daily Tasks Handlers
+  const addDailyTask = useCallback(
+    (newTask: Omit<DailyTask, 'id' | 'user_id' | 'created_at' | 'updated_at'>) => {
+      const taskId = generateUUID();
+      const currentUserId = user?.id || generateUUID();
+      const task: DailyTask = {
+        ...newTask,
+        id: taskId,
+        user_id: currentUserId,
+        subtasks: newTask.subtasks || [],
+        actual_time_spent: newTask.actual_time_spent || 0,
+        status: newTask.status || 'not_started',
+        priority: newTask.priority || 'Medium',
+        category: newTask.category || 'DSA',
+        recurrence: newTask.recurrence || 'none',
+        postponed_count: newTask.postponed_count || 0,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      setDailyTasks((prev) => {
+        const next = [task, ...prev];
+        syncSessionsToServer(sessions, settings, user?.id, sessionLogs, next, placementProfile, placementRoadmap);
+        return next;
+      });
+
+      if (supabase && user && isSupabaseClientConfigured) {
+        supabase
+          .from('daily_tasks')
+          .insert({
+            id: task.id,
+            user_id: user.id,
+            title: task.title,
+            description: task.description || null,
+            category: task.category,
+            date: task.date,
+            start_time: task.start_time || null,
+            end_time: task.end_time || null,
+            estimated_duration: task.estimated_duration,
+            priority: task.priority,
+            status: task.status,
+            actual_time_spent: task.actual_time_spent,
+            notes: task.notes || null,
+            recurrence: task.recurrence,
+            related_skill: task.related_skill || null,
+            roadmap_milestone_id: task.roadmap_milestone_id || null,
+            subtasks: task.subtasks,
+            timer_active: false,
+            timer_started_at: null,
+            postponed_count: task.postponed_count,
+            created_at: task.created_at,
+            updated_at: task.updated_at,
+          })
+          .then();
+      }
+
+      return task;
+    },
+    [user, sessions, settings, sessionLogs, placementProfile, placementRoadmap]
+  );
+
+  const updateDailyTask = useCallback(
+    (id: string, updates: Partial<DailyTask>) => {
+      setDailyTasks((prev) => {
+        const next = prev.map((t) => (t.id === id ? { ...t, ...updates, updated_at: new Date().toISOString() } : t));
+        syncSessionsToServer(sessions, settings, user?.id, sessionLogs, next, placementProfile, placementRoadmap);
+        return next;
+      });
+
+      if (supabase && user && isSupabaseClientConfigured) {
+        supabase
+          .from('daily_tasks')
+          .update({ ...updates, updated_at: new Date().toISOString() })
+          .eq('id', id)
+          .then();
+      }
+    },
+    [user, sessions, settings, sessionLogs, placementProfile, placementRoadmap]
+  );
+
+  const deleteDailyTask = useCallback(
+    (id: string) => {
+      setDailyTasks((prev) => {
+        const next = prev.filter((t) => t.id !== id);
+        syncSessionsToServer(sessions, settings, user?.id, sessionLogs, next, placementProfile, placementRoadmap);
+        return next;
+      });
+
+      if (supabase && user && isSupabaseClientConfigured) {
+        supabase.from('daily_tasks').delete().eq('id', id).then();
+      }
+    },
+    [user, sessions, settings, sessionLogs, placementProfile, placementRoadmap]
+  );
+
+  const toggleDailyTaskStatus = useCallback(
+    (id: string, newStatus?: TaskStatus) => {
+      setDailyTasks((prev) => {
+        const target = prev.find((t) => t.id === id);
+        if (!target) return prev;
+
+        const computedStatus: TaskStatus =
+          newStatus !== undefined
+            ? newStatus
+            : target.status === 'completed'
+            ? 'not_started'
+            : 'completed';
+
+        const completedAt = computedStatus === 'completed' ? new Date().toISOString() : null;
+
+        let actualTime = target.actual_time_spent || 0;
+        if (target.timer_active && target.timer_started_at) {
+          const elapsedMins = Math.round((Date.now() - target.timer_started_at) / 60000);
+          actualTime += Math.max(1, elapsedMins);
+        }
+
+        const next = prev.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                status: computedStatus,
+                completed_at: completedAt,
+                timer_active: false,
+                timer_started_at: null,
+                actual_time_spent: actualTime,
+                updated_at: new Date().toISOString(),
+              }
+            : t
+        );
+
+        syncSessionsToServer(sessions, settings, user?.id, sessionLogs, next, placementProfile, placementRoadmap);
+
+        if (supabase && user && isSupabaseClientConfigured) {
+          supabase
+            .from('daily_tasks')
+            .update({
+              status: computedStatus,
+              completed_at: completedAt,
+              timer_active: false,
+              timer_started_at: null,
+              actual_time_spent: actualTime,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', id)
+            .then();
+        }
+
+        return next;
+      });
+    },
+    [user, sessions, settings, sessionLogs, placementProfile, placementRoadmap]
+  );
+
+  const startTaskTimer = useCallback((id: string) => {
+    setDailyTasks((prev) =>
+      prev.map((t) =>
+        t.id === id
+          ? {
+              ...t,
+              timer_active: true,
+              timer_started_at: Date.now(),
+              status: t.status === 'not_started' ? ('in_progress' as TaskStatus) : t.status,
+              updated_at: new Date().toISOString(),
+            }
+          : t
+      )
+    );
+  }, []);
+
+  const pauseTaskTimer = useCallback(
+    (id: string) => {
+      setDailyTasks((prev) => {
+        const target = prev.find((t) => t.id === id);
+        if (!target || !target.timer_active || !target.timer_started_at) return prev;
+        const elapsedMins = Math.max(1, Math.round((Date.now() - target.timer_started_at) / 60000));
+        const newTotal = (target.actual_time_spent || 0) + elapsedMins;
+
+        const next = prev.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                timer_active: false,
+                timer_started_at: null,
+                actual_time_spent: newTotal,
+                updated_at: new Date().toISOString(),
+              }
+            : t
+        );
+
+        if (supabase && user && isSupabaseClientConfigured) {
+          supabase
+            .from('daily_tasks')
+            .update({
+              timer_active: false,
+              timer_started_at: null,
+              actual_time_spent: newTotal,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', id)
+            .then();
+        }
+
+        return next;
+      });
+    },
+    [user]
+  );
+
+  const stopTaskTimer = useCallback(
+    (id: string) => {
+      toggleDailyTaskStatus(id, 'completed');
+    },
+    [toggleDailyTaskStatus]
+  );
+
+  const rescheduleTask = useCallback(
+    (id: string, newDate: string, newStartTime?: string, newEndTime?: string) => {
+      setDailyTasks((prev) => {
+        const next = prev.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                date: newDate,
+                start_time: newStartTime !== undefined ? newStartTime : t.start_time,
+                end_time: newEndTime !== undefined ? newEndTime : t.end_time,
+                status: 'not_started' as TaskStatus,
+                postponed_count: (t.postponed_count || 0) + 1,
+                updated_at: new Date().toISOString(),
+              }
+            : t
+        );
+        syncSessionsToServer(sessions, settings, user?.id, sessionLogs, next, placementProfile, placementRoadmap);
+
+        if (supabase && user && isSupabaseClientConfigured) {
+          const target = next.find((x) => x.id === id);
+          if (target) {
+            supabase
+              .from('daily_tasks')
+              .update({
+                date: target.date,
+                start_time: target.start_time,
+                end_time: target.end_time,
+                status: target.status,
+                postponed_count: target.postponed_count,
+                updated_at: target.updated_at,
+              })
+              .eq('id', id)
+              .then();
+          }
+        }
+
+        return next;
+      });
+    },
+    [user, sessions, settings, sessionLogs, placementProfile, placementRoadmap]
+  );
+
+  const toggleSubTask = useCallback(
+    (taskId: string, subtaskId: string) => {
+      setDailyTasks((prev) => {
+        const next = prev.map((t) => {
+          if (t.id !== taskId) return t;
+          const currentSubs = t.subtasks || [];
+          const nextSubtasks = currentSubs.map((st) =>
+            st.id === subtaskId ? { ...st, completed: !st.completed } : st
+          );
+          return { ...t, subtasks: nextSubtasks, updated_at: new Date().toISOString() };
+        });
+
+        if (supabase && user && isSupabaseClientConfigured) {
+          const target = next.find((x) => x.id === taskId);
+          if (target) {
+            supabase.from('daily_tasks').update({ subtasks: target.subtasks }).eq('id', taskId).then();
+          }
+        }
+
+        return next;
+      });
+    },
+    [user]
+  );
+
+  const addSubTask = useCallback(
+    (taskId: string, title: string) => {
+      if (!title.trim()) return;
+      setDailyTasks((prev) => {
+        const next = prev.map((t) => {
+          if (t.id !== taskId) return t;
+          const newSub: SubTask = { id: generateUUID(), title: title.trim(), completed: false };
+          return { ...t, subtasks: [...(t.subtasks || []), newSub], updated_at: new Date().toISOString() };
+        });
+
+        if (supabase && user && isSupabaseClientConfigured) {
+          const target = next.find((x) => x.id === taskId);
+          if (target) {
+            supabase.from('daily_tasks').update({ subtasks: target.subtasks }).eq('id', taskId).then();
+          }
+        }
+
+        return next;
+      });
+    },
+    [user]
+  );
+
+  const deleteSubTask = useCallback(
+    (taskId: string, subtaskId: string) => {
+      setDailyTasks((prev) => {
+        const next = prev.map((t) => {
+          if (t.id !== taskId) return t;
+          return {
+            ...t,
+            subtasks: (t.subtasks || []).filter((st) => st.id !== subtaskId),
+            updated_at: new Date().toISOString(),
+          };
+        });
+
+        if (supabase && user && isSupabaseClientConfigured) {
+          const target = next.find((x) => x.id === taskId);
+          if (target) {
+            supabase.from('daily_tasks').update({ subtasks: target.subtasks }).eq('id', taskId).then();
+          }
+        }
+
+        return next;
+      });
+    },
+    [user]
+  );
+
+  // Placement Profile & Roadmap Handlers
+  const updatePlacementProfile = useCallback(
+    (updates: Partial<PlacementProfile>) => {
+      setPlacementProfile((prev) => {
+        const currentId = prev?.id || generateUUID();
+        const currentUserId = user?.id || generateUUID();
+        const merged: PlacementProfile = {
+          id: currentId,
+          user_id: currentUserId,
+          academic_year: '3rd Year',
+          current_semester: 5,
+          degree_branch: 'B.Tech Computer Science',
+          expected_graduation_year: 2026,
+          placement_start_date: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+          target_role: 'Software Development Engineer',
+          preferred_language: 'Java',
+          dsa_proficiency: 'Intermediate',
+          development_proficiency: 'Beginner',
+          aptitude_proficiency: 'Beginner',
+          interview_proficiency: 'Beginner',
+          available_weekday_hours: 3.0,
+          available_weekend_hours: 6.0,
+          preferred_study_days: [0, 1, 2, 3, 4, 5, 6],
+          target_companies: [],
+          internship_goal: false,
+          placement_type: 'Both',
+          ...(prev || {}),
+          ...updates,
+          updated_at: new Date().toISOString(),
+        };
+
+        syncSessionsToServer(sessions, settings, user?.id, sessionLogs, dailyTasks, merged, placementRoadmap);
+
+        if (supabase && user && isSupabaseClientConfigured) {
+          supabase.from('placement_profiles').upsert(merged).then();
+        }
+
+        return merged;
+      });
+    },
+    [user, sessions, settings, sessionLogs, dailyTasks, placementRoadmap]
+  );
+
+  const savePlacementRoadmap = useCallback(
+    (roadmap: PlacementRoadmap) => {
+      setPlacementRoadmap(roadmap);
+      syncSessionsToServer(sessions, settings, user?.id, sessionLogs, dailyTasks, placementProfile, roadmap);
+      if (supabase && user && isSupabaseClientConfigured) {
+        supabase.from('placement_roadmaps').upsert(roadmap).then();
+      }
+    },
+    [user, sessions, settings, sessionLogs, dailyTasks, placementProfile]
+  );
+
+  const updateMilestoneStatus = useCallback(
+    (milestoneId: string, status: 'not_started' | 'in_progress' | 'completed') => {
+      setPlacementRoadmap((prev) => {
+        if (!prev) return null;
+        const updatedPhases = prev.phases.map((ph) => ({
+          ...ph,
+          milestones: ph.milestones.map((m) =>
+            m.id === milestoneId
+              ? {
+                  ...m,
+                  status,
+                  completed_at: status === 'completed' ? new Date().toISOString() : null,
+                }
+              : m
+          ),
+        }));
+
+        const updated: PlacementRoadmap = {
+          ...prev,
+          phases: updatedPhases,
+          updated_at: new Date().toISOString(),
+        };
+
+        syncSessionsToServer(sessions, settings, user?.id, sessionLogs, dailyTasks, placementProfile, updated);
+        if (supabase && user && isSupabaseClientConfigured) {
+          supabase.from('placement_roadmaps').upsert(updated).then();
+        }
+        return updated;
+      });
+    },
+    [user, sessions, settings, sessionLogs, dailyTasks, placementProfile]
+  );
+
+  const updateSuggestionStatus = useCallback(
+    (id: string, status: 'accepted' | 'dismissed' | 'not_useful') => {
+      setRoutineSuggestionsState((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, status } : s))
+      );
+      if (supabase && user && isSupabaseClientConfigured) {
+        supabase.from('routine_suggestions').update({ status }).eq('id', id).then();
+      }
+    },
+    [user]
+  );
+
   // Dynamic consecutive days streak calculation based purely on completed logs
   const dynamicStreak = (() => {
     const completedDates = new Set(
@@ -935,6 +1484,19 @@ export function useSkillTrackStore() {
 
   const totalDsaSolved = dsaProblems.filter((p) => p.status === 'Solved').length;
 
+  const todayTasks = dailyTasks.filter((t) => t.date === todayStr);
+  const todayTasksCompletedCount = todayTasks.filter((t) => t.status === 'completed').length;
+  const todayTasksPendingCount = todayTasks.filter((t) => t.status === 'not_started').length;
+  const todayTasksInProgressCount = todayTasks.filter((t) => t.status === 'in_progress').length;
+  const todayTasksOverdueCount = dailyTasks.filter(
+    (t) =>
+      t.date < todayStr &&
+      t.status !== 'completed' &&
+      t.status !== 'skipped'
+  ).length;
+  const todayPlannedMinutes = todayTasks.reduce((sum, t) => sum + (t.estimated_duration || 0), 0);
+  const todayActualMinutes = todayTasks.reduce((sum, t) => sum + (t.actual_time_spent || 0), 0);
+
   return {
     user,
     profile,
@@ -943,6 +1505,10 @@ export function useSkillTrackStore() {
     sessions,
     dsaProblems,
     sessionLogs,
+    dailyTasks,
+    placementProfile,
+    placementRoadmap,
+    routineSuggestions,
     settings,
     devices,
     deliveryLogs,
@@ -951,11 +1517,34 @@ export function useSkillTrackStore() {
     todaySessions,
     completedTodayCount,
     totalDsaSolved,
+    todayTasks,
+    todayTasksCompletedCount,
+    todayTasksPendingCount,
+    todayTasksInProgressCount,
+    todayTasksOverdueCount,
+    todayPlannedMinutes,
+    todayActualMinutes,
     addSession,
     updateSession,
     deleteSession,
     toggleSessionCompletion,
     toggleSessionStarted,
+    addDailyTask,
+    updateDailyTask,
+    deleteDailyTask,
+    toggleDailyTaskStatus,
+    startTaskTimer,
+    pauseTaskTimer,
+    stopTaskTimer,
+    rescheduleTask,
+    toggleSubTask,
+    addSubTask,
+    deleteSubTask,
+    updatePlacementProfile,
+    savePlacementRoadmap,
+    updateMilestoneStatus,
+    setRoutineSuggestions: setRoutineSuggestionsState,
+    updateSuggestionStatus,
     addDsaProblem,
     deleteDsaProblem,
     updateSettings,

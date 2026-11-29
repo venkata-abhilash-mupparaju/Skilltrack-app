@@ -15,6 +15,9 @@ export interface SyncedUserData {
   userId: string;
   sessions: SyncedUserSession[];
   sessionLogs?: any[];
+  dailyTasks?: any[];
+  placementProfile?: any;
+  placementRoadmap?: any;
   settings: {
     timezone: string;
     reminder_before_minutes: number;

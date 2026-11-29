@@ -51,7 +51,7 @@ export function AppHeader({
             <div className="flex items-center gap-1.5">
               <span className="font-extrabold text-base tracking-tight text-white">SkillTrack</span>
               <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                v1.3.2
+                v2.0.0
               </span>
             </div>
             <p className="text-[10px] text-surface-200/70 hidden sm:block">Cloud-Synced Mobile Study Tracker</p>
@@ -71,6 +71,36 @@ export function AppHeader({
             Dashboard
           </Link>
           <Link
+            href="/tasks"
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+              pathname.startsWith('/tasks')
+                ? 'bg-primary-600 text-white shadow-sm'
+                : 'text-surface-200 hover:text-white hover:bg-surface-800/60'
+            }`}
+          >
+            Daily Tasks
+          </Link>
+          <Link
+            href="/placement"
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+              pathname.startsWith('/placement')
+                ? 'bg-primary-600 text-white shadow-sm'
+                : 'text-surface-200 hover:text-white hover:bg-surface-800/60'
+            }`}
+          >
+            Placement
+          </Link>
+          <Link
+            href="/routine/review"
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+              pathname.startsWith('/routine/review')
+                ? 'bg-primary-600 text-white shadow-sm'
+                : 'text-surface-200 hover:text-white hover:bg-surface-800/60'
+            }`}
+          >
+            Weekly Review
+          </Link>
+          <Link
             href="/schedule"
             className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
               pathname.startsWith('/schedule')
@@ -88,7 +118,7 @@ export function AppHeader({
                 : 'text-surface-200 hover:text-white hover:bg-surface-800/60'
             }`}
           >
-            DSA Practice
+            DSA
           </Link>
           <Link
             href="/settings/notifications"
@@ -99,18 +129,7 @@ export function AppHeader({
             }`}
           >
             <Bell className="w-3.5 h-3.5" />
-            <span>Cloud Reminders</span>
-          </Link>
-          <Link
-            href="/profile"
-            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-1 ${
-              pathname.startsWith('/profile')
-                ? 'bg-primary-600 text-white shadow-sm'
-                : 'text-surface-200 hover:text-white hover:bg-surface-800/60'
-            }`}
-          >
-            <User className="w-3.5 h-3.5" />
-            <span>Profile</span>
+            <span>Reminders</span>
           </Link>
         </nav>
 

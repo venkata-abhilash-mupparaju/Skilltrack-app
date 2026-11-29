@@ -418,6 +418,74 @@ async function handleCronJob(req: NextRequest) {
             }
           }
 
+          // Check upcoming Daily Tasks for push notification reminders
+          const cachedUserData = userSyncCache.get(userId);
+          const dailyTasks = cachedUserData?.dailyTasks || [];
+          for (const task of dailyTasks) {
+            if (!task.title || !task.start_time || task.date !== local.dateStr) continue;
+            if (task.status === 'completed' || task.status === 'skipped') continue;
+
+            const taskStartMinutes = parseTimeToMinutes(task.start_time);
+            const minutesUntil = taskStartMinutes - local.totalMinutes;
+
+            if (minutesUntil >= 0 && minutesUntil <= 10) {
+              const taskKey = `task_${task.id}_${local.dateStr}_start`;
+              if (localNotificationLogs.has(taskKey)) continue;
+              localNotificationLogs.add(taskKey);
+
+              if (!inQuiet) {
+                const taskPayload = JSON.stringify({
+                  title: `📋 Task Starts Soon: ${task.title}`,
+                  body: `Your "${task.title}" (${task.category}) is scheduled at ${task.start_time}. Get ready!`,
+                  icon: '/icons/icon-192x192.png',
+                  badge: '/icons/badge-72x72.png',
+                  url: '/tasks',
+                  tag: `task-${task.id}`,
+                });
+
+                for (const sub of subscriptions) {
+                  try {
+                    await webpush.sendNotification(
+                      { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+                      taskPayload,
+                      { TTL: 300, urgency: 'high' }
+                    );
+                    summary.remindersSent++;
+                  } catch {}
+                }
+              }
+            }
+          }
+
+          // Sunday 8:00 PM Weekly Routine Review Push Reminder
+          if (local.dayOfWeek === 0 && local.hours === 20 && local.minutes < 15) {
+            const reviewKey = `weekly_review_${settings.user_id}_${local.dateStr}`;
+            if (!localNotificationLogs.has(reviewKey)) {
+              localNotificationLogs.add(reviewKey);
+              if (!inQuiet) {
+                const reviewPayload = JSON.stringify({
+                  title: `📊 Your Weekly Routine Review is Ready`,
+                  body: `Review your study hours, completed tasks, and placement progress for this week!`,
+                  icon: '/icons/icon-192x192.png',
+                  badge: '/icons/badge-72x72.png',
+                  url: '/routine/review',
+                  tag: `weekly-review-${local.dateStr}`,
+                });
+
+                for (const sub of subscriptions) {
+                  try {
+                    await webpush.sendNotification(
+                      { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+                      reviewPayload,
+                      { TTL: 300, urgency: 'high' }
+                    );
+                    summary.remindersSent++;
+                  } catch {}
+                }
+              }
+            }
+          }
+
           // If simulation was explicitly requested and no reminder was due this minute, simulate the 5-min start reminder
           if (isSimulation && summary.remindersSent === 0 && sessions.length > 0 && subscriptions.length > 0) {
             const simSession = sessions[0];

@@ -1,5 +1,5 @@
 // SkillTrack Service Worker with Web Push & Offline Support
-const CACHE_NAME = 'skilltrack-cache-v5';
+const CACHE_NAME = 'skilltrack-cache-v6';
 const OFFLINE_URL = '/offline.html';
 
 const ASSETS_TO_CACHE = [

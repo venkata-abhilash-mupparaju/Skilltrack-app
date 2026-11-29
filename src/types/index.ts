@@ -106,3 +106,227 @@ export interface NotificationLog {
   error_message?: string | null;
   sent_at: string;
 }
+
+// ==============================================================================
+// Daily Task Tracking & Routine Intelligence Types
+// ==============================================================================
+
+export type TaskCategory =
+  | 'DSA'
+  | 'Development'
+  | 'Programming'
+  | 'Core Computer Science'
+  | 'Aptitude'
+  | 'College'
+  | 'Placement Preparation'
+  | 'Personal'
+  | 'Other';
+
+export type TaskPriority = 'Low' | 'Medium' | 'High' | 'Urgent';
+
+export type TaskStatus = 'not_started' | 'in_progress' | 'completed' | 'skipped';
+
+export type TaskRecurrence = 'none' | 'daily' | 'weekdays' | 'weekends' | 'weekly';
+
+export interface SubTask {
+  id: string;
+  title: string;
+  completed: boolean;
+}
+
+export interface DailyTask {
+  id: string;
+  user_id: string;
+  title: string;
+  description?: string | null;
+  category: TaskCategory;
+  date: string; // 'YYYY-MM-DD'
+  start_time?: string | null; // 'HH:MM'
+  end_time?: string | null;   // 'HH:MM'
+  estimated_duration: number; // in minutes
+  priority: TaskPriority;
+  status: TaskStatus;
+  actual_time_spent: number;  // in minutes
+  notes?: string | null;
+  recurrence: TaskRecurrence;
+  related_skill?: string | null;
+  roadmap_milestone_id?: string | null;
+  subtasks?: SubTask[];
+  timer_active?: boolean;
+  timer_started_at?: number | null; // ms timestamp
+  postponed_count?: number;
+  completed_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface DailyProgressSummary {
+  date: string;
+  planned_tasks: number;
+  completed_tasks: number;
+  in_progress_tasks: number;
+  skipped_tasks: number;
+  overdue_tasks: number;
+  planned_minutes: number;
+  actual_minutes: number;
+  completion_percentage: number;
+  postponed_tasks: number;
+}
+
+export type RoutineIssueType =
+  | 'overplanning'
+  | 'repeatedly_missed'
+  | 'schedule_conflict'
+  | 'poor_time_estimation'
+  | 'inconsistent_learning'
+  | 'unbalanced_learning'
+  | 'lack_of_revision';
+
+export interface RoutineSuggestion {
+  id: string;
+  issue_type: RoutineIssueType;
+  title: string;
+  detected_issue: string;
+  evidence: string;
+  recommendation: string;
+  action_type: 'reduce_target' | 'reschedule' | 'add_buffer' | 'split_task' | 'add_revision' | 'rebalance';
+  action_payload?: any;
+  severity: 'info' | 'warning' | 'critical';
+  status: 'pending' | 'accepted' | 'dismissed' | 'not_useful';
+  created_at: string;
+}
+
+export interface WeeklyRoutineReviewData {
+  week_start: string;
+  week_end: string;
+  total_tasks_planned: number;
+  total_tasks_completed: number;
+  completion_percentage: number;
+  planned_study_hours: number;
+  actual_study_hours: number;
+  most_productive_days: string[];
+  least_productive_days: string[];
+  frequently_postponed_tasks: { title: string; count: number }[];
+  most_studied_skills: { skill: string; hours: number }[];
+  neglected_skills: string[];
+  weekly_goal_progress: number;
+  summary: string;
+  has_sufficient_data: boolean;
+}
+
+// ==============================================================================
+// Personalized Placement Planner Types
+// ==============================================================================
+
+export type AcademicYear = '1st Year' | '2nd Year' | '3rd Year' | '4th Year' | 'Graduate';
+
+export type TargetRole =
+  | 'Software Development Engineer'
+  | 'Full Stack Developer'
+  | 'Backend Developer'
+  | 'Frontend Developer'
+  | 'Data Analyst'
+  | 'Machine Learning Engineer';
+
+export type ProficiencyLevel = 'Beginner' | 'Intermediate' | 'Advanced';
+
+export type ReadinessLevel =
+  | 'Foundation Building'
+  | 'Developing'
+  | 'Needs Focused Preparation'
+  | 'Strong Preparation Progress';
+
+export interface PlacementProfile {
+  id: string;
+  user_id: string;
+  academic_year: AcademicYear;
+  current_semester: number; // 1 to 8
+  degree_branch: string; // e.g. 'B.Tech CSE'
+  expected_graduation_year: number; // e.g. 2027
+  placement_start_date: string; // 'YYYY-MM-DD'
+  target_role: TargetRole;
+  preferred_language: string; // 'C++', 'Java', 'Python', 'JavaScript/TypeScript', 'Go'
+  dsa_proficiency: ProficiencyLevel;
+  development_proficiency: ProficiencyLevel;
+  aptitude_proficiency: ProficiencyLevel;
+  interview_proficiency: ProficiencyLevel;
+  available_weekday_hours: number; // e.g. 2.5
+  available_weekend_hours: number; // e.g. 6.0
+  preferred_study_days: number[]; // [0,1,2,3,4,5,6]
+  target_companies?: string[];
+  target_compensation_range?: string; // e.g. '12-24 LPA'
+  internship_goal: boolean;
+  placement_type: 'Campus' | 'Off-Campus' | 'Both';
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface PlacementRoadmapMilestone {
+  id: string;
+  phase_number: number;
+  title: string;
+  category: TaskCategory;
+  description: string;
+  target_metric: string;
+  estimated_weeks: number;
+  status: 'not_started' | 'in_progress' | 'completed';
+  completed_at?: string | null;
+}
+
+export interface PlacementPhase {
+  phase_number: number;
+  title: string;
+  description: string;
+  duration_weeks: number;
+  milestones: PlacementRoadmapMilestone[];
+}
+
+export interface PlacementRoadmap {
+  id: string;
+  user_id: string;
+  current_phase: number;
+  phases: PlacementPhase[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface SkillGapItem {
+  skill: string;
+  category: string;
+  importance: 'High' | 'Medium' | 'Critical';
+  current_status: string;
+  required_status: string;
+  explanation: string;
+  recommended_action: string;
+}
+
+export interface PlacementReadinessAssessment {
+  overall_level: ReadinessLevel;
+  months_remaining: number;
+  days_remaining: number;
+  programming_score: number; // 0-100
+  dsa_score: number;         // 0-100
+  core_cs_score: number;     // 0-100
+  development_score: number; // 0-100
+  aptitude_score: number;    // 0-100
+  interview_score: number;   // 0-100
+  skill_gaps: SkillGapItem[];
+  explanation: string;
+}
+
+export interface WeeklyStudyPlan {
+  id: string;
+  user_id: string;
+  week_start: string;
+  week_end: string;
+  phase_number: number;
+  dsa_target_problems: number;
+  development_target_hours: number;
+  core_cs_topics: string[];
+  aptitude_targets: string[];
+  revision_targets: string[];
+  project_milestones: string[];
+  placement_goals: string[];
+  is_accepted: boolean;
+  created_at?: string;
+}

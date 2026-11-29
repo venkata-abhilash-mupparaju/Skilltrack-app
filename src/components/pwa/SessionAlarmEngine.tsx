@@ -88,6 +88,12 @@ export function SessionAlarmEngine() {
           if (rawLogs) localLogs = JSON.parse(rawLogs);
         } catch {}
 
+        let localTasks: any[] = [];
+        try {
+          const rawTasks = localStorage.getItem('skilltrack_tasks');
+          if (rawTasks) localTasks = JSON.parse(rawTasks);
+        } catch {}
+
         const tz = userSettings?.timezone || 'Asia/Kolkata';
         const { totalMinutes: nowMinutes, dateStr, dayOfWeek } = getLocalMinutesInTimezone(tz);
         const beforeOffset = userSettings?.reminder_before_minutes || 10;
@@ -165,6 +171,30 @@ export function SessionAlarmEngine() {
               }
             }
           }
+
+          // Check upcoming Daily Tasks on device
+          for (const task of localTasks) {
+            if (task.date !== dateStr || !task.start_time) continue;
+            if (task.status === 'completed' || task.status === 'skipped') continue;
+
+            const tStartMinutes = parseTimeToMinutes(task.start_time);
+            const tMinutesUntilStart = tStartMinutes - nowMinutes;
+
+            if (tMinutesUntilStart > 0 && tMinutesUntilStart <= beforeOffset) {
+              const idempotencyKey = `alarm_task_${task.id}_${dateStr}_before`;
+              if (!localStorage.getItem(idempotencyKey)) {
+                localStorage.setItem(idempotencyKey, '1');
+                reg.showNotification(`📋 ${task.title} Starts Soon`, {
+                  body: `Your "${task.title}" is scheduled to begin in ${tMinutesUntilStart}m.`,
+                  icon: '/icons/icon-192x192.png',
+                  badge: '/icons/badge-72x72.png',
+                  vibrate: [200, 100, 200, 100, 300],
+                  tag: idempotencyKey,
+                  data: { url: '/tasks' },
+                } as any);
+              }
+            }
+          }
         }
 
         // 3. Periodically sync sessions & push subscription to cloud reminder engine
@@ -186,6 +216,7 @@ export function SessionAlarmEngine() {
                 userId,
                 sessions: allSessions,
                 sessionLogs: localLogs,
+                dailyTasks: localTasks,
                 settings: userSettings,
                 subscription: sub.toJSON(),
                 deviceName: navigator.userAgent.includes('Mobile') ? 'Mobile Device' : 'Desktop Browser',

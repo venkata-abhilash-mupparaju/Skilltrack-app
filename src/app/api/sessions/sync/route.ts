@@ -10,6 +10,9 @@ export async function POST(req: NextRequest) {
       userId = 'guest-user',
       sessions = [],
       sessionLogs = [],
+      dailyTasks = [],
+      placementProfile = null,
+      placementRoadmap = null,
       settings = {
         timezone: 'Asia/Kolkata',
         reminder_before_minutes: 10,
@@ -28,6 +31,9 @@ export async function POST(req: NextRequest) {
       userId,
       sessions: Array.isArray(sessions) ? sessions : [],
       sessionLogs: Array.isArray(sessionLogs) ? sessionLogs : [],
+      dailyTasks: Array.isArray(dailyTasks) ? dailyTasks : [],
+      placementProfile,
+      placementRoadmap,
       settings,
       subscription,
       lastSyncedAt: new Date().toISOString(),
@@ -134,6 +140,90 @@ export async function POST(req: NextRequest) {
             )
             .then();
         }
+      }
+
+      // Upsert daily tasks if provided
+      if (Array.isArray(dailyTasks) && dailyTasks.length > 0) {
+        for (const t of dailyTasks) {
+          if (!t.title || !t.id) continue;
+          supabase
+            .from('daily_tasks')
+            .upsert(
+              {
+                id: t.id,
+                user_id: userId,
+                title: t.title,
+                description: t.description || null,
+                category: t.category || 'DSA',
+                date: t.date || new Date().toISOString().split('T')[0],
+                start_time: t.start_time || null,
+                end_time: t.end_time || null,
+                estimated_duration: t.estimated_duration ?? 60,
+                priority: t.priority || 'Medium',
+                status: t.status || 'not_started',
+                actual_time_spent: t.actual_time_spent || 0,
+                notes: t.notes || null,
+                recurrence: t.recurrence || 'none',
+                related_skill: t.related_skill || null,
+                roadmap_milestone_id: t.roadmap_milestone_id || null,
+                subtasks: t.subtasks || [],
+                timer_active: t.timer_active ?? false,
+                timer_started_at: t.timer_started_at || null,
+                postponed_count: t.postponed_count || 0,
+                completed_at: t.completed_at || null,
+              },
+              { onConflict: 'id' }
+            )
+            .then();
+        }
+      }
+
+      // Upsert placement profile if provided
+      if (placementProfile && placementProfile.id) {
+        supabase
+          .from('placement_profiles')
+          .upsert(
+            {
+              id: placementProfile.id,
+              user_id: userId,
+              academic_year: placementProfile.academic_year || '3rd Year',
+              current_semester: placementProfile.current_semester || 5,
+              degree_branch: placementProfile.degree_branch || 'B.Tech CSE',
+              expected_graduation_year: placementProfile.expected_graduation_year || 2026,
+              placement_start_date: placementProfile.placement_start_date,
+              target_role: placementProfile.target_role || 'Software Development Engineer',
+              preferred_language: placementProfile.preferred_language || 'Java',
+              dsa_proficiency: placementProfile.dsa_proficiency || 'Intermediate',
+              development_proficiency: placementProfile.development_proficiency || 'Beginner',
+              aptitude_proficiency: placementProfile.aptitude_proficiency || 'Beginner',
+              interview_proficiency: placementProfile.interview_proficiency || 'Beginner',
+              available_weekday_hours: placementProfile.available_weekday_hours ?? 3.0,
+              available_weekend_hours: placementProfile.available_weekend_hours ?? 6.0,
+              preferred_study_days: placementProfile.preferred_study_days || [0, 1, 2, 3, 4, 5, 6],
+              target_companies: placementProfile.target_companies || [],
+              target_compensation_range: placementProfile.target_compensation_range || null,
+              internship_goal: placementProfile.internship_goal ?? false,
+              placement_type: placementProfile.placement_type || 'Both',
+            },
+            { onConflict: 'id' }
+          )
+          .then();
+      }
+
+      // Upsert placement roadmap if provided
+      if (placementRoadmap && placementRoadmap.id) {
+        supabase
+          .from('placement_roadmaps')
+          .upsert(
+            {
+              id: placementRoadmap.id,
+              user_id: userId,
+              current_phase: placementRoadmap.current_phase || 1,
+              phases: placementRoadmap.phases || [],
+            },
+            { onConflict: 'id' }
+          )
+          .then();
       }
     }
 
