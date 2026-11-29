@@ -15,7 +15,7 @@ import { useSkillTrackStore } from '@/lib/store';
 import { analyzeDailyRoutine } from '@/lib/routineIntelligence';
 import { DailyTask } from '@/types';
 import Link from 'next/link';
-import { Bell, Sparkles, Plus, ListTodo, Compass, Lock, LogIn, UserPlus } from 'lucide-react';
+import { Bell, Sparkles, Plus, ListTodo, Compass, Lock, LogIn, UserPlus, Settings } from 'lucide-react';
 
 export default function DashboardPage() {
   const {
@@ -183,6 +183,14 @@ export default function DashboardPage() {
             <Compass className="w-3.5 h-3.5" />
             <span>Roadmap</span>
           </Link>
+          <Link
+            href="/settings"
+            className="px-3.5 py-1.5 rounded-xl bg-surface-800 hover:bg-surface-700 border border-surface-700 text-surface-200 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm"
+            title="Application Settings & Database Reset"
+          >
+            <Settings className="w-3.5 h-3.5 text-surface-400" />
+            <span>Settings</span>
+          </Link>
         </div>
       </div>
 
@@ -253,6 +261,29 @@ export default function DashboardPage() {
         task={reschedulingTask}
         onReschedule={rescheduleTask}
       />
+
+      {/* Dashboard Quick Navigation Footer */}
+      <div className="pt-6 pb-2 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-surface-400 border-t border-surface-800/60">
+        <span className="font-medium text-surface-500">SkillTrack v2.0.0</span>
+        <div className="flex flex-wrap items-center gap-4">
+          <Link
+            href="/settings"
+            className="hover:text-white flex items-center gap-1.5 text-primary-300 hover:text-primary-200 transition-colors font-semibold"
+          >
+            <Settings className="w-3.5 h-3.5 text-primary-400" />
+            <span>Settings & Database Reset</span>
+          </Link>
+          <Link href="/routine/review" className="hover:text-white transition-colors">
+            Routine Review
+          </Link>
+          <Link href="/placement" className="hover:text-white transition-colors">
+            Placement Planner
+          </Link>
+          <Link href="/settings/notifications" className="hover:text-white transition-colors">
+            Notification Settings
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

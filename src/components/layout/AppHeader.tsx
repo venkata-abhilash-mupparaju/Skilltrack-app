@@ -14,6 +14,7 @@ import {
   Plus,
   CheckCircle,
   LogIn,
+  Settings,
 } from 'lucide-react';
 import { useInstallPrompt } from '@/lib/pwa/useInstallPrompt';
 import { UserProfile } from '@/types';
@@ -125,13 +126,25 @@ export function AppHeader({
           <Link
             href="/settings/notifications"
             className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-1 ${
-              pathname.startsWith('/settings/notifications')
+              pathname === '/settings/notifications'
                 ? 'bg-primary-600 text-white shadow-sm'
                 : 'text-surface-200 hover:text-white hover:bg-surface-800/60'
             }`}
           >
             <Bell className="w-3.5 h-3.5" />
             <span>Reminders</span>
+          </Link>
+          <Link
+            href="/settings"
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-1 ${
+              pathname === '/settings'
+                ? 'bg-primary-600 text-white shadow-sm'
+                : 'text-surface-200 hover:text-white hover:bg-surface-800/60'
+            }`}
+            title="Application Settings & Database Reset"
+          >
+            <Settings className="w-3.5 h-3.5" />
+            <span>Settings</span>
           </Link>
         </nav>
 
@@ -226,9 +239,24 @@ export function AppHeader({
             href="/settings/notifications"
             className="p-2 rounded-xl bg-surface-800/80 hover:bg-surface-700 text-surface-200 hover:text-white transition-colors relative"
             aria-label="Notification Settings"
+            title="Notification Settings"
           >
             <Bell className="w-4 h-4" />
             <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-primary-500 ring-2 ring-surface-950" />
+          </Link>
+
+          {/* Settings & Database Reset Quick Link */}
+          <Link
+            href="/settings"
+            className={`p-2 rounded-xl transition-colors relative ${
+              pathname === '/settings'
+                ? 'bg-primary-600 text-white shadow-md shadow-primary-600/30'
+                : 'bg-surface-800/80 hover:bg-surface-700 text-surface-200 hover:text-white'
+            }`}
+            aria-label="Application Settings & Database Reset"
+            title="Settings & Database Reset"
+          >
+            <Settings className="w-4 h-4" />
           </Link>
         </div>
       </div>

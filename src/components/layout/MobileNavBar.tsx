@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, ListTodo, Compass, Code2, TrendingUp, Calendar, Bell, User } from 'lucide-react';
+import { LayoutDashboard, ListTodo, Compass, Code2, TrendingUp, Settings } from 'lucide-react';
 
 export function MobileNavBar() {
   const pathname = usePathname();
@@ -37,6 +37,12 @@ export function MobileNavBar() {
       href: '/routine/review',
       icon: TrendingUp,
       active: pathname.startsWith('/routine/review'),
+    },
+    {
+      label: 'Settings',
+      href: '/settings',
+      icon: Settings,
+      active: pathname.startsWith('/settings'),
     },
   ];
 
