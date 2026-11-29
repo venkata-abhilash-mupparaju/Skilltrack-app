@@ -18,6 +18,10 @@ import {
   ShieldCheck,
   Send,
   Zap,
+  Trash2,
+  AlertOctagon,
+  LogOut,
+  FileCode,
 } from 'lucide-react';
 
 export default function SettingsPage() {
@@ -31,10 +35,26 @@ export default function SettingsPage() {
     deliveryLogs,
     addSession,
     refreshDevices,
+    resetAllData,
   } = useSkillTrackStore();
 
   const [testResult, setTestResult] = useState<string | null>(null);
   const [isRunningTest, setIsRunningTest] = useState(false);
+  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const [showSqlInstructions, setShowSqlInstructions] = useState(false);
+
+  const handleResetDatabase = async () => {
+    setIsResetting(true);
+    try {
+      await resetAllData();
+      window.location.href = '/login';
+    } catch (err: any) {
+      setTestResult(`Failed to reset database: ${err.message || 'Unknown error'}`);
+      setIsResetting(false);
+      setIsResetConfirmOpen(false);
+    }
+  };
 
   // Test 1: Schedule reminder for 5 minutes later
   const handleSchedule5MinTest = () => {
@@ -216,6 +236,126 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
+
+      {/* Danger Zone: Reset Database & Wipe All Data */}
+      <div className="bg-rose-950/20 border border-rose-500/40 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center shrink-0 mt-0.5">
+              <AlertOctagon className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
+                  Danger Zone: Database Reset
+                </h2>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                  Irreversible
+                </span>
+              </div>
+              <p className="text-xs text-surface-300 mt-1 max-w-xl leading-relaxed">
+                Wipe all records across Supabase and local device storage (daily tasks, placement profile, roadmaps, routine intelligence suggestions, weekly reviews, study sessions, and logs).
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={() => setIsResetConfirmOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-rose-600/30 transition-all shrink-0"
+          >
+            <Trash2 className="w-4 h-4" />
+            <span>Reset Database</span>
+          </button>
+        </div>
+
+        {/* Collapsible Supabase SQL instructions */}
+        <div className="pt-2 border-t border-rose-500/20">
+          <button
+            onClick={() => setShowSqlInstructions(!showSqlInstructions)}
+            className="text-xs font-semibold text-rose-300 hover:text-white flex items-center gap-1.5 transition-colors"
+          >
+            <FileCode className="w-3.5 h-3.5" />
+            <span>{showSqlInstructions ? 'Hide SQL Script Instructions' : 'Direct Supabase SQL Console Script'}</span>
+          </button>
+
+          {showSqlInstructions && (
+            <div className="mt-3 p-3.5 rounded-2xl bg-surface-950/90 border border-surface-800 text-xs font-mono space-y-2 text-surface-300">
+              <p className="text-surface-400 font-sans text-xs">
+                To reset tables directly via the Supabase Dashboard SQL Editor, run:
+              </p>
+              <pre className="p-2.5 rounded-xl bg-surface-900 border border-surface-800 overflow-x-auto text-[11px] text-emerald-300">
+                {`TRUNCATE TABLE 
+  daily_tasks,
+  placement_profiles,
+  placement_roadmaps,
+  routine_suggestions,
+  weekly_routine_reviews,
+  session_logs,
+  study_sessions,
+  dsa_problems,
+  notification_logs,
+  push_subscriptions,
+  user_notification_settings,
+  profiles
+CASCADE;`}
+              </pre>
+              <p className="text-[11px] text-surface-400 font-sans">
+                A script is also preserved in <code className="text-primary-300">supabase/reset-database.sql</code>.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Confirmation Modal */}
+      {isResetConfirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-surface-900 border border-rose-500/50 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+
+            <div className="text-center space-y-2">
+              <h3 className="text-lg font-bold text-white">Reset Database & Wipe All Data?</h3>
+              <p className="text-xs text-surface-300 leading-relaxed">
+                This will permanently delete all your daily tasks, placement profile, roadmaps, routine insights, study sessions, and logs from both Supabase and this device.
+              </p>
+              <p className="text-xs font-semibold text-rose-400">
+                You will be signed out and returned to the login screen.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsResetConfirmOpen(false)}
+                disabled={isResetting}
+                className="px-4 py-2 rounded-xl bg-surface-800 hover:bg-surface-700 text-surface-200 text-xs font-semibold transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleResetDatabase}
+                disabled={isResetting}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-rose-600/30 transition-all disabled:opacity-50"
+              >
+                {isResetting ? (
+                  <>
+                    <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Resetting Database...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Yes, Wipe Everything</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSkillTrackStore, isValidEmail } from '@/lib/store';
 import { isSupabaseClientConfigured } from '@/lib/supabase/client';
@@ -31,6 +31,15 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('mode') === 'signup') {
+        setMode('signup');
+      }
+    }
+  }, []);
 
   const handleEmailBlur = () => {
     const trimmed = email.trim();
@@ -83,12 +92,12 @@ export default function LoginPage() {
     try {
       if (mode === 'signin') {
         await signInWithEmail(trimmedEmail, password);
-        setSuccessMessage('Credentials verified successfully! Loading your personal profile...');
-        setTimeout(() => router.push('/profile'), 500);
+        setSuccessMessage('Credentials verified successfully! Loading your study dashboard...');
+        setTimeout(() => router.push('/'), 500);
       } else {
         await signUpWithEmail(fullName.trim(), trimmedEmail, password);
-        setSuccessMessage('Account created and verified! Redirecting to your personal profile...');
-        setTimeout(() => router.push('/profile'), 500);
+        setSuccessMessage('Account created and verified! Redirecting to your study dashboard...');
+        setTimeout(() => router.push('/'), 500);
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'Authentication failed. Please verify your credentials.');

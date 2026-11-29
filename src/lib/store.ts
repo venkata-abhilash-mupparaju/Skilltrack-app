@@ -1421,6 +1421,34 @@ export function useSkillTrackStore() {
     [user]
   );
 
+  const resetAllData = useCallback(async () => {
+    try {
+      await fetch('/api/admin/reset', { method: 'POST' }).catch(() => {});
+    } catch {}
+
+    if (isSupabaseClientConfigured && supabase) {
+      await supabase.auth.signOut().catch(() => {});
+    }
+
+    setUser(null);
+    setProfile(null);
+    setSessions([]);
+    setDsaProblems([]);
+    setSessionLogs([]);
+    setDailyTasks([]);
+    setPlacementProfile(null);
+    setPlacementRoadmap(null);
+    setRoutineSuggestionsState([]);
+
+    try {
+      localStorage.clear();
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {}
+  }, []);
+
   // Dynamic consecutive days streak calculation based purely on completed logs
   const dynamicStreak = (() => {
     const completedDates = new Set(
@@ -1553,5 +1581,6 @@ export function useSkillTrackStore() {
     signInWithEmail,
     signUpWithEmail,
     signOut,
+    resetAllData,
   };
 }

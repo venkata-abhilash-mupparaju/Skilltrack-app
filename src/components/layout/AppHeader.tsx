@@ -13,6 +13,7 @@ import {
   User,
   Plus,
   CheckCircle,
+  LogIn,
 } from 'lucide-react';
 import { useInstallPrompt } from '@/lib/pwa/useInstallPrompt';
 import { UserProfile } from '@/types';
@@ -97,8 +98,9 @@ export function AppHeader({
                 ? 'bg-primary-600 text-white shadow-sm'
                 : 'text-surface-200 hover:text-white hover:bg-surface-800/60'
             }`}
+            title="Weekly Routine Review & Intelligent Diagnostics"
           >
-            Weekly Review
+            Routine Review
           </Link>
           <Link
             href="/schedule"
@@ -191,7 +193,7 @@ export function AppHeader({
             </button>
           )}
 
-          {/* User Profile Pill */}
+          {/* User Profile Pill / Login Button */}
           {user ? (
             <Link
               href="/profile"
@@ -212,10 +214,10 @@ export function AppHeader({
           ) : (
             <Link
               href="/login"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary-600 hover:bg-primary-500 text-white text-xs font-semibold shadow-md transition-colors"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-primary-600 to-indigo-600 hover:from-primary-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-primary-600/30 transition-all border border-primary-400/30"
             >
-              <User className="w-3.5 h-3.5" />
-              <span>Log In</span>
+              <LogIn className="w-3.5 h-3.5" />
+              <span>Sign In / Register</span>
             </Link>
           )}
 
