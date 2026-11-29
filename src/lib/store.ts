@@ -368,9 +368,9 @@ export function useSkillTrackStore() {
     }
   }, [sessions, dsaProblems, sessionLogs, dailyTasks, placementProfile, placementRoadmap, routineSuggestions, settings, profile, user, isLoaded]);
 
-  // Account Creation: Strict validation and database/registry updates
+  // Account Creation: Strict validation, with automatic resilient fallback to local device storage if Supabase is offline/paused
   const signUpWithEmail = useCallback(
-    async (fullName: string, email: string, pass: string) => {
+    async (fullName: string, email: string, pass: string, preferLocalMode = false) => {
       const normalizedEmail = email.trim().toLowerCase();
       const trimmedName = fullName.trim();
 
@@ -387,35 +387,91 @@ export function useSkillTrackStore() {
 
       let authedUser: { id: string; email: string | null };
       let newProfile: UserProfile;
+      let usedLocalFallback = preferLocalMode;
 
-      if (isSupabaseClientConfigured && supabase) {
-        const { data, error } = await supabase.auth.signUp({
-          email: normalizedEmail,
-          password: pass,
-          options: {
-            data: { full_name: trimmedName },
-          },
-        });
+      if (!preferLocalMode && isSupabaseClientConfigured && supabase) {
+        try {
+          const { data, error } = await supabase.auth.signUp({
+            email: normalizedEmail,
+            password: pass,
+            options: {
+              data: { full_name: trimmedName },
+            },
+          });
 
-        if (error) throw new Error(error.message);
-        if (!data.user) throw new Error('Account registration failed.');
+          if (error) throw new Error(error.message);
+          if (!data.user) throw new Error('Account registration failed.');
 
-        authedUser = { id: data.user.id, email: data.user.email ?? normalizedEmail };
-        newProfile = {
-          id: data.user.id,
-          email: data.user.email ?? normalizedEmail,
-          full_name: trimmedName,
-          bio: '',
-          target_hours_per_week: 10,
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
-          current_streak: 0,
-          longest_streak: 0,
-          total_sessions_completed: 0,
-          isGuest: false,
-        };
+          authedUser = { id: data.user.id, email: data.user.email ?? normalizedEmail };
+          newProfile = {
+            id: data.user.id,
+            email: data.user.email ?? normalizedEmail,
+            full_name: trimmedName,
+            bio: '',
+            target_hours_per_week: 10,
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
+            current_streak: 0,
+            longest_streak: 0,
+            total_sessions_completed: 0,
+            isGuest: false,
+          };
 
-        // Insert actual user profile into database
-        await supabase.from('profiles').upsert(newProfile);
+          // Insert actual user profile into database
+          await supabase.from('profiles').upsert(newProfile);
+          setSyncStatus('synced');
+        } catch (cloudErr: any) {
+          const isNetworkFailure =
+            cloudErr?.message?.includes('fetch') ||
+            cloudErr?.message?.includes('Failed to fetch') ||
+            cloudErr?.name === 'TypeError' ||
+            cloudErr?.message?.includes('NetworkError');
+
+          if (isNetworkFailure) {
+            console.warn('Supabase Cloud unreachable (project paused or offline). Registering locally on this device.', cloudErr);
+            usedLocalFallback = true;
+            setSyncStatus('local');
+
+            const rawAccounts = localStorage.getItem('skilltrack_accounts');
+            const accounts: Record<string, StoredLocalAccount> = rawAccounts ? JSON.parse(rawAccounts) : {};
+
+            if (accounts[normalizedEmail]) {
+              throw new Error(`An account with the email "${normalizedEmail}" is already registered on this device. Please sign in instead.`);
+            }
+
+            const localId = generateUUID();
+            authedUser = { id: localId, email: normalizedEmail };
+            newProfile = {
+              id: localId,
+              email: normalizedEmail,
+              full_name: trimmedName,
+              bio: '',
+              target_hours_per_week: 10,
+              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
+              current_streak: 0,
+              longest_streak: 0,
+              total_sessions_completed: 0,
+              isGuest: false,
+            };
+
+            accounts[normalizedEmail] = {
+              id: localId,
+              email: normalizedEmail,
+              password: pass,
+              profile: newProfile,
+              sessions: [],
+              dsaProblems: [],
+              sessionLogs: [],
+              dailyTasks: [],
+              placementProfile: null,
+              placementRoadmap: null,
+              settings: DEFAULT_SETTINGS,
+            };
+
+            localStorage.setItem('skilltrack_accounts', JSON.stringify(accounts));
+          } else {
+            throw cloudErr;
+          }
+        }
       } else {
         // Local mode with strict accounts registry
         const rawAccounts = localStorage.getItem('skilltrack_accounts');
@@ -455,6 +511,8 @@ export function useSkillTrackStore() {
         };
 
         localStorage.setItem('skilltrack_accounts', JSON.stringify(accounts));
+        usedLocalFallback = true;
+        setSyncStatus('local');
       }
 
       setUser(authedUser);
@@ -477,13 +535,13 @@ export function useSkillTrackStore() {
       localStorage.removeItem('skilltrack_placement_roadmap');
       localStorage.removeItem('skilltrack_routine_suggestions');
 
-      return { user: authedUser, profile: newProfile };
+      return { user: authedUser, profile: newProfile, isLocalFallback: usedLocalFallback };
     },
     []
   );
 
-  // Sign In: Strict email format, account existence, and password validation
-  const signInWithEmail = useCallback(async (email: string, pass: string) => {
+  // Sign In: Strict email format, account existence, and password validation with offline resilience
+  const signInWithEmail = useCallback(async (email: string, pass: string, preferLocalMode = false) => {
     const normalizedEmail = email.trim().toLowerCase();
 
     // Strict validation
@@ -496,105 +554,157 @@ export function useSkillTrackStore() {
 
     let authedUser: { id: string; email: string | null };
     let loadedProfile: UserProfile;
+    let usedLocalFallback = preferLocalMode;
 
-    if (isSupabaseClientConfigured && supabase) {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: normalizedEmail,
-        password: pass,
-      });
+    if (!preferLocalMode && isSupabaseClientConfigured && supabase) {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
+          password: pass,
+        });
 
-      if (error) {
-        throw new Error(error.message || 'Invalid email or password.');
-      }
-      if (!data.user) throw new Error('Sign in failed.');
+        if (error) {
+          throw new Error(error.message || 'Invalid email or password.');
+        }
+        if (!data.user) throw new Error('Sign in failed.');
 
-      authedUser = { id: data.user.id, email: data.user.email ?? normalizedEmail };
+        authedUser = { id: data.user.id, email: data.user.email ?? normalizedEmail };
 
-      const { data: profData } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', data.user.id)
-        .single();
+        const { data: profData } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', data.user.id)
+          .single();
 
-      loadedProfile = profData || {
-        id: data.user.id,
-        email: data.user.email ?? normalizedEmail,
-        full_name: normalizedEmail.split('@')[0],
-        timezone: 'Asia/Kolkata',
-        current_streak: 0,
-        longest_streak: 0,
-        total_sessions_completed: 0,
-        isGuest: false,
-      };
+        loadedProfile = profData || {
+          id: data.user.id,
+          email: data.user.email ?? normalizedEmail,
+          full_name: normalizedEmail.split('@')[0],
+          timezone: 'Asia/Kolkata',
+          current_streak: 0,
+          longest_streak: 0,
+          total_sessions_completed: 0,
+          isGuest: false,
+        };
 
-      // Load user's actual sessions, tasks & problems
-      const { data: userSessions } = await supabase
-        .from('study_sessions')
-        .select('*')
-        .eq('user_id', data.user.id);
-      const { data: userProblems } = await supabase
-        .from('dsa_problems')
-        .select('*')
-        .eq('user_id', data.user.id);
-      const { data: userLogs } = await supabase
-        .from('session_logs')
-        .select('*')
-        .eq('user_id', data.user.id);
-      const { data: userTasks } = await supabase
-        .from('daily_tasks')
-        .select('*')
-        .eq('user_id', data.user.id);
-      const { data: userPlacementProfile } = await supabase
-        .from('placement_profiles')
-        .select('*')
-        .eq('user_id', data.user.id)
-        .maybeSingle();
-      const { data: userPlacementRoadmap } = await supabase
-        .from('placement_roadmaps')
-        .select('*')
-        .eq('user_id', data.user.id)
-        .maybeSingle();
+        // Load user's actual sessions, tasks & problems
+        const { data: userSessions } = await supabase
+          .from('study_sessions')
+          .select('*')
+          .eq('user_id', data.user.id);
+        const { data: userProblems } = await supabase
+          .from('dsa_problems')
+          .select('*')
+          .eq('user_id', data.user.id);
+        const { data: userLogs } = await supabase
+          .from('session_logs')
+          .select('*')
+          .eq('user_id', data.user.id);
+        const { data: userTasks } = await supabase
+          .from('daily_tasks')
+          .select('*')
+          .eq('user_id', data.user.id);
+        const { data: userPlacementProfile } = await supabase
+          .from('placement_profiles')
+          .select('*')
+          .eq('user_id', data.user.id)
+          .maybeSingle();
+        const { data: userPlacementRoadmap } = await supabase
+          .from('placement_roadmaps')
+          .select('*')
+          .eq('user_id', data.user.id)
+          .maybeSingle();
 
-      if (userSessions && userSessions.length > 0) {
-        setSessions(userSessions);
-      } else {
-        try {
-          const storedSessions = localStorage.getItem('skilltrack_sessions');
-          if (storedSessions) {
-            const parsed = JSON.parse(storedSessions);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              const migrated = parsed.map((s: any) => ({
-                ...s,
-                id: isValidUUID(s.id) ? s.id : generateUUID(),
-                user_id: data.user.id,
-                days_of_week: s.days_of_week || [0, 1, 2, 3, 4, 5, 6],
-                is_active: s.is_active ?? true,
-              }));
-              setSessions(migrated);
-              migrated.forEach((m: any) => {
-                if (supabase) {
-                  supabase.from('study_sessions').upsert({
-                    id: m.id,
-                    user_id: m.user_id,
-                    title: m.title,
-                    category: m.category || 'DSA',
-                    start_time: m.start_time,
-                    end_time: m.end_time,
-                    days_of_week: m.days_of_week,
-                    is_active: m.is_active,
-                    notes: m.notes || null,
-                  }).then();
-                }
-              });
+        if (userSessions && userSessions.length > 0) {
+          setSessions(userSessions);
+        } else {
+          try {
+            const storedSessions = localStorage.getItem('skilltrack_sessions');
+            if (storedSessions) {
+              const parsed = JSON.parse(storedSessions);
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                const migrated = parsed.map((s: any) => ({
+                  ...s,
+                  id: isValidUUID(s.id) ? s.id : generateUUID(),
+                  user_id: data.user.id,
+                  days_of_week: s.days_of_week || [0, 1, 2, 3, 4, 5, 6],
+                  is_active: s.is_active ?? true,
+                }));
+                setSessions(migrated);
+                migrated.forEach((m: any) => {
+                  if (supabase) {
+                    supabase.from('study_sessions').upsert({
+                      id: m.id,
+                      user_id: m.user_id,
+                      title: m.title,
+                      category: m.category || 'DSA',
+                      start_time: m.start_time,
+                      end_time: m.end_time,
+                      days_of_week: m.days_of_week,
+                      is_active: m.is_active,
+                      notes: m.notes || null,
+                    }).then();
+                  }
+                });
+              }
             }
+          } catch {}
+        }
+        setDsaProblems(userProblems || []);
+        setSessionLogs(userLogs || []);
+        setDailyTasks(userTasks || []);
+        if (userPlacementProfile) setPlacementProfile(userPlacementProfile);
+        if (userPlacementRoadmap) setPlacementRoadmap(userPlacementRoadmap);
+        setSyncStatus('synced');
+      } catch (cloudErr: any) {
+        const isNetworkFailure =
+          cloudErr?.message?.includes('fetch') ||
+          cloudErr?.message?.includes('Failed to fetch') ||
+          cloudErr?.name === 'TypeError' ||
+          cloudErr?.message?.includes('NetworkError');
+
+        if (isNetworkFailure) {
+          console.warn('Supabase Cloud unreachable. Falling back to local device storage.', cloudErr);
+          usedLocalFallback = true;
+          setSyncStatus('local');
+
+          const rawAccounts = localStorage.getItem('skilltrack_accounts');
+          const accounts: Record<string, StoredLocalAccount> = rawAccounts ? JSON.parse(rawAccounts) : {};
+          const storedAccount = accounts[normalizedEmail];
+
+          if (!storedAccount) {
+            throw new Error(
+              `Unable to connect to Supabase Cloud (project may be paused due to inactivity on Supabase free tier). If you are creating an account on this device, switch to "Create Account" to register in Local Mode, or unpause your project at supabase.com.`
+            );
           }
-        } catch {}
+
+          if (storedAccount.password !== pass) {
+            throw new Error('Incorrect password. Please verify your credentials and try again.');
+          }
+
+          authedUser = { id: storedAccount.id, email: storedAccount.email };
+          loadedProfile = storedAccount.profile || {
+            id: storedAccount.id,
+            email: storedAccount.email,
+            full_name: storedAccount.email.split('@')[0],
+            timezone: 'Asia/Kolkata',
+            current_streak: 0,
+            longest_streak: 0,
+            total_sessions_completed: 0,
+            isGuest: false,
+          };
+
+          setSessions(storedAccount.sessions || []);
+          setDsaProblems(storedAccount.dsaProblems || []);
+          setSessionLogs(storedAccount.sessionLogs || []);
+          setDailyTasks(storedAccount.dailyTasks || []);
+          setPlacementProfile(storedAccount.placementProfile || null);
+          setPlacementRoadmap(storedAccount.placementRoadmap || null);
+          if (storedAccount.settings) setSettings(storedAccount.settings);
+        } else {
+          throw cloudErr;
+        }
       }
-      setDsaProblems(userProblems || []);
-      setSessionLogs(userLogs || []);
-      setDailyTasks(userTasks || []);
-      if (userPlacementProfile) setPlacementProfile(userPlacementProfile);
-      if (userPlacementRoadmap) setPlacementRoadmap(userPlacementRoadmap);
     } else {
       // Local authentication verification against registered accounts
       const rawAccounts = localStorage.getItem('skilltrack_accounts');
@@ -628,6 +738,8 @@ export function useSkillTrackStore() {
       setPlacementProfile(storedAccount.placementProfile || null);
       setPlacementRoadmap(storedAccount.placementRoadmap || null);
       if (storedAccount.settings) setSettings(storedAccount.settings);
+      usedLocalFallback = true;
+      setSyncStatus('local');
     }
 
     setUser(authedUser);
@@ -635,7 +747,7 @@ export function useSkillTrackStore() {
     localStorage.setItem('skilltrack_user', JSON.stringify(authedUser));
     localStorage.setItem('skilltrack_profile', JSON.stringify(loadedProfile));
 
-    return { user: authedUser, profile: loadedProfile };
+    return { user: authedUser, profile: loadedProfile, isLocalFallback: usedLocalFallback };
   }, []);
 
   // Sign Out: Clears all user data completely

@@ -22,7 +22,8 @@ export default function LoginPage() {
   const router = useRouter();
   const { signInWithEmail, signUpWithEmail } = useSkillTrackStore();
 
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup'>('signup');
+  const [authMode, setAuthMode] = useState<'auto' | 'local'>('auto');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -35,7 +36,9 @@ export default function LoginPage() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('mode') === 'signup') {
+      if (params.get('mode') === 'signin') {
+        setMode('signin');
+      } else if (params.get('mode') === 'signup') {
         setMode('signup');
       }
     }
@@ -62,8 +65,8 @@ export default function LoginPage() {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e: React.FormEvent, forceLocal = false) => {
+    if (e && e.preventDefault) e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
 
@@ -90,17 +93,37 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
+      const useLocal = forceLocal || authMode === 'local';
       if (mode === 'signin') {
-        await signInWithEmail(trimmedEmail, password);
-        setSuccessMessage('Credentials verified successfully! Loading your study dashboard...');
+        const res = await signInWithEmail(trimmedEmail, password, useLocal);
+        if (res?.isLocalFallback) {
+          setSuccessMessage('Logged in via Local Device Mode! Loading your study dashboard...');
+        } else {
+          setSuccessMessage('Credentials verified successfully! Loading your study dashboard...');
+        }
         setTimeout(() => router.push('/'), 500);
       } else {
-        await signUpWithEmail(fullName.trim(), trimmedEmail, password);
-        setSuccessMessage('Account created and verified! Redirecting to your study dashboard...');
+        const res = await signUpWithEmail(fullName.trim(), trimmedEmail, password, useLocal);
+        if (res?.isLocalFallback) {
+          setSuccessMessage('Account registered in Local Device Storage! (Cloud project paused or offline). Loading your study dashboard...');
+        } else {
+          setSuccessMessage('Account created and verified! Redirecting to your study dashboard...');
+        }
         setTimeout(() => router.push('/'), 500);
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Authentication failed. Please verify your credentials.');
+      const isFetchError =
+        err?.message?.includes('Failed to fetch') ||
+        err?.message?.includes('fetch') ||
+        err?.name === 'TypeError';
+
+      if (isFetchError) {
+        setErrorMessage(
+          'Cloud database unreachable (Supabase free-tier project may be paused). Click "Switch to Local Mode & Continue" below to register or log in on this device immediately.'
+        );
+      } else {
+        setErrorMessage(err.message || 'Authentication failed. Please verify your credentials.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -127,30 +150,70 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {/* Live Supabase vs Verified Local Accounts Status Banner */}
-        {isSupabaseClientConfigured ? (
-          <div className="mb-5 p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-300 text-xs flex items-start gap-2.5">
-            <Cloud className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
-            <div className="leading-relaxed">
-              <span className="font-semibold block text-emerald-200">Supabase Cloud Authentication Active</span>
-              Credentials and email sessions are validated securely against the Supabase database.
-            </div>
-          </div>
-        ) : (
-          <div className="mb-5 p-3 rounded-xl bg-surface-800/80 border border-surface-700/80 text-surface-200 text-xs flex items-start gap-2.5">
+        {/* Authentication Mode Switcher: Cloud Sync vs Local Device Mode */}
+        <div className="mb-4 p-1 bg-surface-950/60 rounded-xl border border-surface-800 text-xs flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setAuthMode('auto');
+              setErrorMessage(null);
+            }}
+            className={`flex-1 py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 font-semibold transition-all ${
+              authMode === 'auto'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
+                : 'text-surface-400 hover:text-surface-200'
+            }`}
+          >
+            <Cloud className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Cloud Database</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAuthMode('local');
+              setErrorMessage(null);
+            }}
+            className={`flex-1 py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 font-semibold transition-all ${
+              authMode === 'local'
+                ? 'bg-primary-500/20 text-primary-300 border border-primary-500/40 shadow-sm'
+                : 'text-surface-400 hover:text-surface-200'
+            }`}
+          >
+            <Database className="w-3.5 h-3.5 text-primary-400" />
+            <span>Local Device Mode</span>
+          </button>
+        </div>
+
+        {authMode === 'local' && (
+          <div className="mb-4 p-3 rounded-xl bg-primary-950/30 border border-primary-500/30 text-primary-200 text-xs flex items-start gap-2.5">
             <Database className="w-4 h-4 shrink-0 mt-0.5 text-primary-400" />
             <div className="leading-relaxed text-[11px]">
-              <span className="font-bold text-white block">Strict Email & Credential Validation Enabled</span>
-              Every email format is validated and accounts require password matching. To enable live Supabase verification emails in production, set your Supabase API keys in <code className="text-primary-300">.env.local</code>.
+              <span className="font-bold text-white block">Local Device Authentication Active</span>
+              Your profile, tasks, and routine tracking will be saved directly on this device (offline-ready, no cloud connection required).
             </div>
           </div>
         )}
 
         {/* Status Alerts in English */}
         {errorMessage && (
-          <div className="mb-4 p-3.5 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2.5 animate-in fade-in">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
-            <span className="flex-1 font-medium">{errorMessage}</span>
+          <div className="mb-4 p-3.5 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-xs flex flex-col gap-2.5 animate-in fade-in">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+              <span className="flex-1 font-medium">{errorMessage}</span>
+            </div>
+            {errorMessage.includes('Local Mode') && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  setAuthMode('local');
+                  handleSubmit(e, true);
+                }}
+                className="w-full py-2 rounded-lg bg-rose-600/40 hover:bg-rose-600/60 border border-rose-500/50 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm"
+              >
+                <Database className="w-3.5 h-3.5 text-rose-300" />
+                <span>Switch to Local Mode & {mode === 'signup' ? 'Create Account' : 'Sign In'} Now</span>
+              </button>
+            )}
           </div>
         )}
 
